@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
 client="$root/tdesktop/out/tilegram-void/bin/Telegram"
 if [ ! -x "$client" ]; then
     echo "Tilegram is not built yet: ./fetch-source.sh, then ./build.sh" >&2
