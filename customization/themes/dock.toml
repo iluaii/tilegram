@@ -1,0 +1,60 @@
+# Floating dock at the bottom: avatars, the name only for the active chat, unread counters. Cool violet palette and wide gaps.
+# Use from config.toml: source = ["path/to/dock.toml"]
+
+[palette]
+canvas = "#00000000"
+surface = "#f01a1b26"
+accent = "#b4a7ff"
+text = "#e6e4f5"
+muted = "#3a3c52"
+unread = "#ff7aa8"
+
+[chat]
+gap = 10
+radius = 10
+border_width = 1
+focus_width = 2
+
+[tray]
+edge = "bottom"
+avatar_size = 30
+compact = true
+chats = ["pinned", "divider", "chats", "mode"]
+folders = ["folders", "divider", "settings", "mode"]
+
+[tray.style]
+fill = "surface"
+border = "muted"
+border_width = 1
+radius = 14
+spacing = 4
+size = 54
+
+[tray.tab]
+layout = "row"
+children = [
+    { layout = "overlay", children = [
+        "avatar",
+        { item = "badge", when = "unread" },
+        { item = "slot", when = "hint" },
+    ] },
+    { item = "name", when = "active" },
+]
+
+[animation]
+duration_ms = 180
+curve = "out_cubic"
+
+[animation.curves]
+spring = [0.3, 1.25, 0.4, 1]
+
+[animation.open]
+style = "pop"
+curve = "spring"
+duration_ms = 260
+
+# Switching to this theme.
+[animation.theme]
+style = "slide"
+duration_ms = 500
+curve = "out_cubic"

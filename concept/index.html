@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tilegram — concept</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #f2eef9; background: #100e16; --accent: #d5b7ff; --muted: #b0a7c1; --line: #342d40; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .tray { display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: #191522; border-bottom: 1px solid var(--line); }
+  .mode { flex: 0 0 40px; height: 40px; border-radius: 12px; background: #302642; color: var(--accent); font-size: 22px; }
+  .tabs { display: flex; min-width: 0; gap: 12px; overflow-x: auto; padding: 5px; align-items: center; }
+  .tabs[hidden] { display: none; }
+  .catch { box-shadow: inset 0 -2px #ad85da; }
+  .group { display: flex; gap: 7px; padding: 5px; border-radius: 15px; background: transparent; border: 1px solid transparent; }
+  .pinned { display: flex; gap: 7px; padding: 5px 12px 5px 0; border-right: 1px solid #514064; }
+  .tab { width: 52px; height: 50px; flex: 0 0 52px; border-radius: 11px; position: relative; display: grid; place-items: center; background: transparent; transition: background .18s; }
+  .tab:hover, .tab.selected { background: #433254; }
+  .tab.selected::after { content: ""; position: absolute; bottom: 0; width: 18px; height: 2px; background: var(--accent); border-radius: 2px; }
+  .avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--avatar, #58437a); font-weight: 700; font-size: .85rem; }
+  .key { position: absolute; right: 1px; bottom: 1px; min-width: 14px; text-align: center; border-radius: 4px; background: #2d213c; color: #ead9ff; font: 12px/1.25 ui-monospace, monospace; }
+  .workspace { display: flex; min-width: 0; gap: 10px; padding: 12px; }
+  .split { display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; }
+  .panel { flex: 1; min-width: 0; min-height: 260px; display: flex; flex-direction: column; background: #1a1623; border: 1px solid var(--line); border-radius: 15px; overflow: hidden; transition: border-color .2s, box-shadow .2s; }
+  .workspace > .panel { flex: 1.35; }
+  .panel.active { border-color: #ad85da; box-shadow: 0 0 0 1px #ad85da45; }
+  .panel header { display: flex; align-items: center; gap: 11px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: #211a2c; }
+  .panel strong { display: block; font-size: .95rem; }
+  .panel small { color: var(--muted); font-size: .8rem; }
+  .messages { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: end; gap: 10px; padding: 18px; }
+  .bubble { margin: 0; max-width: 88%; padding: 9px 13px; border-radius: 12px 12px 12px 4px; background: #2a2337; overflow-wrap: anywhere; }
+  .bubble.mine { align-self: end; background: #433157; border-radius: 12px 12px 4px 12px; }
+  .bubble time { display: inline-block; margin-left: 8px; color: #c0b2ce; font-size: .75rem; }
+  .compose { margin: 0 12px 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: .875rem; }
+  @media (max-width: 680px) { .workspace { flex-direction: column; } .panel { min-height: 280px; } .tray { padding-inline: 10px; } }
+</style>
+</head>
+<body>
+<nav class="tray" aria-label="Tilegram tray">
+  <button class="mode" aria-label="Switch the tray mode" title="Folders and settings" aria-pressed="false">▦</button>
+  <div class="tabs" id="chats" aria-label="Chats"></div>
+  <div class="tabs" id="folders" aria-label="Folders and settings" hidden></div>
+</nav>
+<main class="workspace" aria-label="Chat panels">
+  <article class="panel active" data-chat="0">
+    <header><span class="avatar" style="--avatar:#64468a">T</span><div><strong>Tilegram</strong><small>Group chat</small></div></header>
+    <div class="messages">
+      <p class="bubble">Moved the tray to the top. Avatars now look like browser tabs.<time>15:26</time></p>
+      <p class="bubble mine">Yes, that way the whole workspace stays for chats.<time>15:28</time></p>
+      <p class="bubble">One big split on the left and two smaller ones on the right?<time>15:31</time></p>
+      <p class="bubble mine">Sure. The discussion stays left, references and DMs go right.<time>15:32</time></p>
+    </div>
+    <div class="compose">Write a message…</div>
+  </article>
+  <div class="split">
+    <article class="panel" data-chat="1">
+      <header><span class="avatar" style="--avatar:#315b60">M</span><div><strong>Mira</strong><small>Private chat</small></div></header>
+      <div class="messages">
+        <p class="bubble">Sent the second palette option.<time>15:14</time></p>
+        <p class="bubble mine">I'll look at it next to the current one.<time>15:17</time></p>
+      </div>
+      <div class="compose">Write a message…</div>
+    </article>
+    <article class="panel" data-chat="2">
+      <header><span class="avatar" style="--avatar:#76503f">R</span><div><strong>References</strong><small>Channel</small></div></header>
+      <div class="messages">
+        <p class="bubble">A thin border for the active panel. A neutral divider for the rest.<time>14:41</time></p>
+      </div>
+    </article>
+  </div>
+</main>
+<script>
+  const chats = [
+    ['Tilegram', 'T', '#64468a'], ['Mira', 'M', '#315b60'], ['References', 'R', '#76503f'],
+    ['Alex', 'A', '#394e78'], ['Linux', 'L', '#71434d'], ['Nastya', 'N', '#545d37'],
+    ['Notes', 'N', '#605478'], ['Dima', 'D', '#3c6379'], ['Design', 'D', '#6d3e65'],
+    ['Team', 'T', '#565681'], ['Music', 'M', '#466850']
+  ];
+  const folders = [['All chats', '◉'], ['Work', '▤'], ['Personal', '◈'], ['Channels', '◫'], ['Settings', '⚙']];
+  const lists = [document.querySelector('#chats'), document.querySelector('#folders')];
+  const panels = [...document.querySelectorAll('.panel')];
+  const modeButton = document.querySelector('.mode');
+  const selection = [0, 0];
+  const windowStart = [0, 0];
+  let mode = 0;
+
+  function select(index) {
+    selection[mode] = index;
+    if (index < windowStart[mode]) windowStart[mode] = index;
+    if (index >= windowStart[mode] + 10) windowStart[mode] = index - 9;
+    const first = windowStart[mode];
+    lists[mode].querySelectorAll('.tab').forEach((tab, i) => {
+      const slot = i - first;
+      const inCatch = slot >= 0 && slot < 10;
+      tab.classList.toggle('catch', inCatch);
+      tab.querySelector('.key').hidden = !inCatch;
+      tab.querySelector('.key').textContent = inCatch ? String((slot + 1) % 10) : '';
+      tab.classList.toggle('selected', i === index);
+      tab.setAttribute('aria-pressed', String(i === index));
+    });
+    if (mode === 0 && panels.some(panel => Number(panel.dataset.chat) === index)) {
+      panels.forEach(panel => panel.classList.toggle('active', Number(panel.dataset.chat) === index));
+    }
+  }
+
+  [chats, folders].forEach((entries, listIndex) => {
+    const group = document.createElement('div');
+    group.className = 'group';
+    lists[listIndex].append(group);
+    const pinned = document.createElement('div');
+    pinned.className = 'pinned';
+    pinned.setAttribute('role', 'group');
+    pinned.setAttribute('aria-label', 'Pinned chats');
+    if (listIndex === 0) group.before(pinned);
+    entries.forEach(([name, symbol, color], index) => {
+      const tab = document.createElement('button');
+      tab.className = 'tab';
+      const isPinned = listIndex === 0 && index < 2;
+      tab.title = isPinned ? `${name} · Pinned` : name;
+      tab.setAttribute('aria-label', name);
+      tab.setAttribute('aria-pressed', String(index === 0));
+      tab.classList.toggle('selected', index === 0);
+      const avatar = document.createElement('span');
+      avatar.className = 'avatar';
+      avatar.textContent = symbol;
+      if (color) avatar.style.setProperty('--avatar', color);
+      tab.append(avatar);
+      const key = document.createElement('span');
+      key.className = 'key';
+      key.hidden = true;
+      key.setAttribute('aria-hidden', 'true');
+      tab.append(key);
+      tab.addEventListener('click', () => select(index));
+      (isPinned ? pinned : group).append(tab);
+    });
+  });
+
+  function toggleMode() {
+    mode = 1 - mode;
+    lists.forEach((list, index) => { list.hidden = index !== mode; });
+    select(selection[mode]);
+    modeButton.setAttribute('aria-pressed', String(mode === 1));
+    modeButton.title = (mode === 1 ? 'Chats' : 'Folders and settings') + '';
+  }
+
+  select(0);
+  modeButton.addEventListener('click', toggleMode);
+  panels.forEach(panel => panel.addEventListener('click', () => {
+    const previousMode = mode;
+    mode = 0;
+    select(Number(panel.dataset.chat));
+    mode = previousMode;
+  }));
+  document.addEventListener('keydown', event => {
+    if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
+    if (event.code === 'Backquote') {
+      event.preventDefault();
+      if (!event.repeat) toggleMode();
+    } else if (event.code === 'Comma' || event.code === 'Period') {
+      event.preventDefault();
+      const entries = mode === 0 ? chats : folders;
+      const next = selection[mode] + (event.code === 'Period' ? 1 : -1);
+      select(Math.min(entries.length - 1, Math.max(0, next)));
+      lists[mode].querySelectorAll('.tab')[selection[mode]].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else if (/^\d$/.test(event.key)) {
+      const index = windowStart[mode] + (Number(event.key) + 9) % 10;
+      if (lists[mode].querySelectorAll('.tab')[index]) {
+        event.preventDefault();
+        select(index);
+      }
+    }
+  });
+</script>
+</body>
+</html>

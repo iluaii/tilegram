@@ -1,0 +1,13 @@
+module Tilegram.Ui
+Tray 1.0 Tray.qml
+TrayCell 1.0 TrayCell.qml
+Tab 1.0 Tab.qml
+ErrorBanner 1.0 ErrorBanner.qml
+Icon 1.0 Icon.qml
+Toasts 1.0 Toasts.qml
+Drawer 1.0 Drawer.qml
+Background 1.0 Background.qml
+singleton Drawers 1.0 Drawers.qml
+Compositor 1.0 Compositor.qml
+Weather 1.0 Weather.qml
+Note 1.0 Note.qml

@@ -1,0 +1,191 @@
+// A chat tab built from the tree in [tray.tab].
+import QtQuick
+import QtQuick.Window
+
+Item {
+    id: tab
+
+    property var node
+    property var chat: ({})
+
+    readonly property bool container: typeof node === "object" && node.layout !== undefined
+    readonly property string item: typeof node === "string" ? node
+        : container ? "" : node.item
+    readonly property string when: typeof node === "object" && !container ? node.when : ""
+    readonly property bool shown: when === ""
+        || (when === "active" && !!chat.active)
+        || (when === "pinned" && !!chat.pinned)
+        || (when === "unread" && chat.unread > 0)
+        || (when === "in_catch" && chat.slot >= 0)
+        || (when === "hint" && tilegram.hint && chat.slot >= 0)
+    readonly property var colors: tilegram.config.palette
+    readonly property int avatarSize: tilegram.config.tray.avatar_size
+    readonly property var style: tilegram.config.tray.style
+    readonly property string family: style.font !== "" ? style.font : Qt.application.font.family
+    readonly property int fontSize: style.font_size
+
+    visible: shown
+    implicitWidth: shown && body.item ? body.item.implicitWidth : 0
+    implicitHeight: shown && body.item ? body.item.implicitHeight : 0
+
+    Loader {
+        id: body
+        sourceComponent: !tab.container ? (({
+                avatar: avatar,
+                name: name,
+                badge: badge,
+                dot: dot,
+                slot: slot,
+            })[tab.item] ?? null)
+            : tab.node.layout === "row" ? row
+            : tab.node.layout === "column" ? column
+            : overlay
+    }
+
+    Component {
+        id: row
+        Row {
+            spacing: 3
+            Repeater {
+                model: tab.node.children
+                delegate: Loader {
+                    required property var modelData
+                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                    source: "Tab.qml"
+                    onLoaded: {
+                        item.node = Qt.binding(() => modelData)
+                        item.chat = Qt.binding(() => tab.chat)
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: column
+        Column {
+            spacing: 1
+            Repeater {
+                model: tab.node.children
+                delegate: Loader {
+                    required property var modelData
+                    source: "Tab.qml"
+                    onLoaded: {
+                        item.node = Qt.binding(() => modelData)
+                        item.chat = Qt.binding(() => tab.chat)
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: overlay
+        Item {
+            id: stack
+            implicitWidth: base.item ? base.item.implicitWidth : 0
+            implicitHeight: base.item ? base.item.implicitHeight : 0
+            Loader {
+                id: base
+                source: "Tab.qml"
+                onLoaded: {
+                    item.node = Qt.binding(() => tab.node.children[0])
+                    item.chat = Qt.binding(() => tab.chat)
+                }
+            }
+            Repeater {
+                model: tab.node.children.slice(1)
+                delegate: Loader {
+                    required property var modelData
+                    readonly property string kind: typeof modelData === "string" ? modelData : modelData.item
+                    readonly property bool corner: kind === "dot" || kind === "badge"
+                    x: stack.width - width + (corner ? 2 : 3)
+                    y: corner ? -2 : stack.height - height + 3
+                    source: "Tab.qml"
+                    onLoaded: {
+                        item.node = Qt.binding(() => modelData)
+                        item.chat = Qt.binding(() => tab.chat)
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: avatar
+        Item {
+            implicitWidth: tab.avatarSize
+            implicitHeight: tab.avatarSize
+            Image {
+                anchors.fill: parent
+                sourceSize: Qt.size(
+                    Math.ceil(tab.avatarSize * Screen.devicePixelRatio),
+                    Math.ceil(tab.avatarSize * Screen.devicePixelRatio))
+                smooth: true
+                source: tab.chat.avatar || ""
+            }
+        }
+    }
+
+    Component {
+        id: name
+        Text {
+            textFormat: Text.PlainText
+            text: tab.chat.name || ""
+            color: tab.colors.text
+            font.family: tab.family
+            font.pixelSize: tab.fontSize
+            elide: Text.ElideRight
+            width: Math.min(implicitWidth, 160)
+        }
+    }
+
+    Component {
+        id: badge
+        Rectangle {
+            implicitWidth: Math.max(implicitHeight, count.implicitWidth + 8)
+            implicitHeight: count.implicitHeight + 2
+            radius: Math.min(tab.style.badge_radius, height / 2)
+            color: tab.colors.accent
+            Text {
+                id: count
+                anchors.centerIn: parent
+                text: tab.chat.unread > 99 ? "99+" : String(tab.chat.unread)
+                color: tab.colors.canvas.length === 9 ? "#" + tab.colors.canvas.slice(3) : tab.colors.canvas
+                font.family: tab.family
+                font.pixelSize: tab.fontSize - 2
+            }
+        }
+    }
+
+    Component {
+        id: dot
+        Rectangle {
+            implicitWidth: 7
+            implicitHeight: 7
+            radius: 3.5
+            color: tab.colors.unread
+            border.width: 1
+            border.color: tab.colors.surface
+        }
+    }
+
+    Component {
+        id: slot
+        Rectangle {
+            implicitWidth: Math.max(implicitHeight, digit.implicitWidth + 6)
+            implicitHeight: digit.implicitHeight + 2
+            radius: Math.min(tab.style.badge_radius, height / 2)
+            color: tab.colors.accent
+            Text {
+                id: digit
+                anchors.centerIn: parent
+                text: tab.chat.slot >= 0 ? String(tab.chat.slot) : ""
+                color: "#1b1a18"
+                font.family: tab.family
+                font.pixelSize: tab.fontSize - 2
+                font.bold: true
+            }
+        }
+    }
+}

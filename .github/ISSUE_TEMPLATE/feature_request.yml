@@ -1,0 +1,21 @@
+name: Idea
+description: Suggest a feature, a widget, a theme option or a change.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you'd like Tilegram to do.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What it would help with, how you work now without it.
+  - type: textarea
+    id: media
+    attributes:
+      label: Sketch or example
+      description: A sketch, a screenshot of another app, a config snippet: anything that shows it.

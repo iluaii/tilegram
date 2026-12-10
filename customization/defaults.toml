@@ -1,0 +1,409 @@
+# Tilegram's base config. Don't edit this file: create
+# ~/.config/tilegram/config.toml and put there only what you want to change.
+# Any file can include others: source = ["themes/dock.toml"].
+# Included files apply before the file itself, so its own values win.
+
+# Variables are substituted into any string as $name.
+[vars]
+mod = "ALT"
+
+[general]
+# Your own QML shell. Empty — ~/.config/tilegram/shell.qml if it exists,
+# otherwise the built-in one.
+shell = ""
+# The shell's font family (empty — the system one) and base size in pixels.
+# The built-in tray and toasts use them unless they set their own; smaller
+# and larger text there scales from the base size.
+font = ""
+font_size = 12
+
+# Colors are #RRGGBB or #AARRGGBB; in the eight-digit form the first two
+# digits are opacity. Other sections refer to these colors by name.
+[palette]
+canvas = "#00131519"
+surface = "#e6131519"
+accent = "#7aa2f7"
+text = "#e8eaf0"
+muted = "#525766"
+unread = "#f7768e"
+
+# Chat panels.
+[chat]
+# true — Telegram's chat wallpaper and theme, false — fill with background,
+# a picture path — your own wallpaper for the whole window. An empty desk is
+# always transparent and shows the shell: "~/Pictures/wall.jpg" or a path
+# relative to the config file.
+wallpaper = true
+# Opacity of the active chat's wallpaper: 0 — the shell and the desktop show
+# through the chat (with the compositor's blur, if it does any), 1 — normal.
+wallpaper_opacity = 1.0
+gap = 6
+radius = 10
+border_width = 1
+focus_width = 2
+background = "surface"
+border = "muted"
+focus = "accent"
+
+[workspace]
+# Where a chat that isn't on screen opens: split — as a new panel next to
+# the active one, replace — instead of the active one. Shift+click in the
+# tray does the opposite. If a panel is too small to split, the chat
+# replaces it.
+open = "split"
+# Direction of a new split: auto, horizontal or vertical.
+direction = "auto"
+split_ratio = 0.5
+# Focus follows the panel under the mouse; its messages get marked as read.
+focus_follows_mouse = true
+# How long the mouse rests on a panel before it takes focus: 0 — at once,
+# more — focus doesn't jump to panels the mouse only crosses.
+focus_delay_ms = 50
+# Remember panels, their sizes, focus and desks between launches.
+remember_layout = false
+
+# Tilegram's own notifications: themed toasts you can reply from.
+# Telegram still decides which messages notify: muted chats, mentions and
+# notification settings work as usual.
+[notifications]
+# auto — toasts while the Tilegram window is active, system notifications
+# otherwise; shell — always toasts; system — always system notifications.
+mode = "auto"
+# top_left, top_right, bottom_left or bottom_right.
+position = "bottom_right"
+# How long a toast stays; 0 — until clicked.
+timeout_ms = 6000
+# How many toasts are visible at once.
+max = 4
+width = 340
+radius = 10
+# Reply field and reaction buttons.
+button_radius = 6
+# Empty and 0 take [general] font and font_size.
+font = ""
+font_size = 0
+
+# Action sounds: a wav, mp3 or ogg file, relative to the config folder or
+# starting with ~/. Empty — silent. Your own names work too: the command
+# `sound <name>` plays them from a bind, a widget or tilegramctl.
+[sounds]
+volume = 0.5
+click = ""   # mouse click in the window
+type = ""    # typing in a text field
+send = ""    # a message is sent
+open = ""    # a new panel
+close = ""   # a panel closed
+focus = ""   # focus moved to another panel
+toast = ""   # a toast popped up (Telegram's notification sound plays separately)
+
+# Widgets behind the workspace: visible on an empty desk, in the gaps
+# between panels and through transparent wallpaper. An item is a widget
+# name or a table { name = "clock", position = "top_right", opacity = 0.8 }.
+[background]
+widgets = ["system"]
+# Position for items without their own: center, top_left, top_right,
+# bottom_left or bottom_right.
+position = "bottom_left"
+# A palette.surface card under background widgets so they read on any
+# wallpaper: 0 — no card, 1 — opaque.
+card_opacity = 0.82
+# round — a rounded card, note — a note with a cut corner.
+shape = "note"
+# The note's cut corner: top_left, top_right, bottom_left or bottom_right.
+cut_corner = "top_right"
+
+# Drawers of tray widgets (widget:<name> items in [tray]).
+[drawer]
+# hover — open on hover (a click pins it), click — only on click.
+open = "hover"
+# Delay before opening on hover and before closing once the mouse leaves.
+open_delay_ms = 0
+close_delay_ms = 280
+# slide — slides out from under the tray, grow — grows from it, fade — fades in.
+animation = "slide"
+# note — a separate card under the tray with a cut corner; attached —
+# slides out of the tray in its color, with concave corners (ears) where
+# they meet.
+shape = "note"
+ears = true
+padding = 12
+# Blur under the drawer when the tray color is translucent.
+blur = true
+
+# Telegram's column — the chat list (F2) and settings — as a floating card
+# over the window.
+[panel]
+# Width in pixels, 0 — as Telegram sets it; height, 0 — the whole height.
+width = 0
+height = 0
+# left, center or right.
+position = "left"
+# Space between the card and the window edges.
+margin = 8
+# round — rounded corners; note — rounded, one corner cut off.
+shape = "round"
+radius = 14
+cut = 18
+cut_corner = "top_right"
+# The outline; an empty border takes [chat] border.
+border_width = 1
+border = ""
+# slide — from its side of the window, grow — from the middle, fade, none.
+animation = "slide"
+duration_ms = 200
+# How dark the window behind the card gets, 0…1, and whether it's blurred.
+dim = 0.35
+blur = true
+
+# Widget settings: [widgets.<name>], seen by the widget's options property.
+# width and height set the size in a tray drawer and on the background,
+# source — which file the widget comes from, so one widget can open under
+# several names:
+#
+# [widgets.work]
+# source = "notes"
+# file = "work.txt"
+# title = "Work"
+[widgets.clock]
+time_format = "HH:mm"
+date_format = "dddd, d MMMM"
+bar_format = "HH:mm"
+calendar = true
+# 1 — weeks start on Monday, 0 — on Sunday.
+week_start = 1
+
+[widgets.system]
+interval_ms = 1000
+history_s = 60
+show = ["cpu", "memory"]
+bar_text = true
+
+[widgets.notes]
+file = "notes.txt"
+title = "Notes"
+
+# Media player over MPRIS (Linux): browsers, Spotify, mpv and others.
+[widgets.media]
+# Part of the name of the player to prefer: "spotify". Empty — whichever plays.
+player = ""
+bar_width = 140
+
+# Weather from open-meteo.com, no key needed. No requests until a city is set.
+[widgets.weather]
+city = ""
+fahrenheit = false
+refresh_min = 20
+
+# Compositor workspaces: auto, fwm or hyprland.
+[widgets.desktops]
+compositor = "auto"
+
+# Telegram itself: messages, menus, settings, windows.
+[telegram]
+# true — recolor Telegram with [palette], one theme for the whole client.
+# Neutral colors of the Telegram theme land between surface and text,
+# colors close to its accent get accent. false — the Telegram theme as is.
+recolor = true
+# Chat shape. Telegram reads it only at startup: restart after a change.
+# 0 and "" — Telegram's own values.
+# Bubble corner radius in pixels (1–32, Telegram uses 16).
+bubble_radius = 0
+# Largest message width (240–2000, Telegram uses 430); also the column
+# width when a chat is wide.
+message_width = 0
+# Font: a family name or "system". Overrides the choice in Telegram's
+# settings.
+font = ""
+
+# Individual Telegram colors on top, named as in its theme editor
+# (colors.palette): a color, a [palette] name or tg:name (the theme's own).
+[telegram.colors]
+# msgOutBg = "#3d342b"
+# dialogsUnreadBg = "unread"
+
+[tray]
+# top, bottom, left or right.
+edge = "top"
+avatar_size = 22
+# true — the tray is as long as its contents, centered on the edge.
+compact = true
+# Items in the Chats and Folders modes, in order.
+# Also available: spacer, divider, gap (ends an island when
+# tray.style.islands is on), settings, list (Telegram's chat list), theme
+# (the theme menu), mode, desks (Tilegram desk numbers, unfinished) and
+# widget:<name> — a widget from widgets/ with a drawer. Each mode has its own
+# widgets: Chats — player and clock, Folders — compositor workspaces and
+# system. Uncomment widget:weather to bring the weather back.
+chats = [
+  "pinned", "divider", "chats", "gap",
+  "widget:media",
+  # "widget:weather",
+  "widget:clock",
+  "gap", "list", "theme", "settings", "mode",
+]
+folders = ["folders", "gap", "widget:desktops", "widget:system", "gap", "list", "theme", "settings", "mode"]
+
+[tray.style]
+fill = "surface"
+border = "#14ffffff"
+border_width = 1
+# Half the island height or more: round ends.
+radius = 18
+spacing = 3
+# Tray thickness.
+size = 44
+# true — each run of items between gap items is a separate island.
+islands = true
+# Hover and selection under tray items.
+item_radius = 8
+# Unread counts and slot digits; half their height or more makes a pill.
+badge_radius = 8
+# Empty and 0 take [general] font and font_size.
+font = ""
+font_size = 0
+
+# A chat tab: row, column and overlay containers with avatar, name, badge,
+# dot and slot items. when conditions: active, pinned, unread, in_catch
+# (inside the catch zone) and hint (the tray_slot bind modifier is held).
+[tray.tab]
+layout = "overlay"
+children = [
+    "avatar",
+    { item = "dot", when = "unread" },
+    { item = "slot", when = "hint" },
+]
+
+# Default animation. Sections below inherit duration_ms and curve unless
+# they set their own.
+[animation]
+duration_ms = 110
+# Built-in curves: linear, ease, in_out_quad, in_out_cubic, out_cubic,
+# out_quint, out_expo, out_back. Your own go to [animation.curves].
+curve = "out_cubic"
+
+# Your own Bézier curves, as in Hyprland: name = [x1, y1, x2, y2].
+# y may leave 0…1, then the animation overshoots and comes back.
+[animation.curves]
+snappy = [0.05, 0.9, 0.1, 1.05]
+
+# A panel appearing: appear — its place is taken at once and the panel
+# shows from the middle of it (smooth: nothing live is resized on the way),
+# grow — from a point, pop — from a scaled-down copy,
+# slide — in from the split side, drop — from above, unfold — from a line
+# through the middle, corner — from the top left corner, none — instantly.
+# random and cycle pick from styles (all seven when it is left out): at random, never
+# the same twice in a row, or in turn.
+[animation.open]
+style = "random"
+styles = ["grow", "pop", "drop"]
+
+# A panel closing: shrink, fade, pop (sinks and fades), slide (slides down
+# and fades), fold (folds into a line), zoom (flies toward you and fades),
+# none — instantly. random and cycle as in [animation.open].
+[animation.close]
+style = "random"
+styles = ["pop", "fold", "zoom"]
+
+# Swapping, resizing and redistributing space.
+[animation.move]
+
+# The active panel's border changing.
+[animation.focus]
+
+# Switching desks and moving a panel to another desk (Tab+Shift).
+# Desks are unfinished and off, see [binds].
+# slide — the old desk slides out, the new one slides in, a moved panel
+# slides toward its desk (higher numbers are to the right);
+# fade — crossfade; none — instantly.
+[animation.desk]
+style = "slide"
+duration_ms = 200
+
+# Switching themes (the theme menu, the theme command): a snapshot of the
+# old theme goes away over the new one. fade; rebuild — line by line from
+# the top, typing out the new theme's config; wipe — from the top with a
+# bright edge; slide — the old theme slides down; dissolve — in blocks;
+# none. random and cycle pick from styles (all five by default): at random,
+# or in turn.
+[animation.theme]
+style = "fade"
+duration_ms = 400
+# styles = ["rebuild", "wipe", "dissolve"]
+
+# Dragging and resizing panels: "MODIFIERS, left|right|middle".
+[mouse]
+move = "$mod, left"
+resize = "$mod, right"
+
+# "MODIFIERS, key" = "command". An empty command removes a bind.
+# Modifiers: ALT, CTRL, SHIFT, SUPER and TAB.
+# ALT+SHIFT often switches the keyboard layout, so swapping is on ALT+CTRL.
+# Desks are independent panel layouts, 0 is the tenth desk.
+# TAB is a modifier for binds only: hold Tab, then press the key.
+# A lone Tab works as usual, on release.
+# Commands: focus l|r|u|d, swap l|r|u|d, close, desk 0…9|next|prev, move_to_desk 0…9|next|prev, open <id> [split|replace|toggle],
+# tray_slot 0…9 [split|replace|toggle] (no mode means toggle: pressing again closes), split next, replace next, folder <id>,
+# tray_next, tray_prev, tray_scroll next|prev, tray_mode, settings, chat_list, help, reload,
+# theme_menu, theme next|prev|none|<name>, search, info, widget <name>, drawer <name>,
+# sound <name>, shell <name>, exec <command>.
+[binds]
+"$mod, 1" = "tray_slot 1"
+"$mod, 2" = "tray_slot 2"
+"$mod, 3" = "tray_slot 3"
+"$mod, 4" = "tray_slot 4"
+"$mod, 5" = "tray_slot 5"
+"$mod, 6" = "tray_slot 6"
+"$mod, 7" = "tray_slot 7"
+"$mod, 8" = "tray_slot 8"
+"$mod, 9" = "tray_slot 9"
+"$mod, 0" = "tray_slot 0"
+"$mod, comma" = "tray_prev"
+"$mod, period" = "tray_next"
+"$mod, grave" = "tray_mode"
+"$mod, left" = "focus l"
+"$mod, right" = "focus r"
+"$mod, up" = "focus u"
+"$mod, down" = "focus d"
+"$mod CTRL, left" = "swap l"
+"$mod CTRL, right" = "swap r"
+"$mod CTRL, up" = "swap u"
+"$mod CTRL, down" = "swap d"
+"$mod, q" = "close"
+"$mod CTRL, r" = "reload"
+"$mod, t" = "theme_menu"
+# Tilegram desks are UNFINISHED and off by default, with known bugs
+# (no animation when leaving an empty desk, confusion about the active
+# chat). To turn them on, uncomment these in your config.toml and add
+# "desks" to tray.chats/tray.folders.
+# "TAB, 1" = "desk 1"
+# "TAB, 2" = "desk 2"
+# "TAB, 3" = "desk 3"
+# "TAB, 4" = "desk 4"
+# "TAB, 5" = "desk 5"
+# "TAB, 6" = "desk 6"
+# "TAB, 7" = "desk 7"
+# "TAB, 8" = "desk 8"
+# "TAB, 9" = "desk 9"
+# "TAB, 0" = "desk 0"
+# "TAB SHIFT, 1" = "move_to_desk 1"
+# "TAB SHIFT, 2" = "move_to_desk 2"
+# "TAB SHIFT, 3" = "move_to_desk 3"
+# "TAB SHIFT, 4" = "move_to_desk 4"
+# "TAB SHIFT, 5" = "move_to_desk 5"
+# "TAB SHIFT, 6" = "move_to_desk 6"
+# "TAB SHIFT, 7" = "move_to_desk 7"
+# "TAB SHIFT, 8" = "move_to_desk 8"
+# "TAB SHIFT, 9" = "move_to_desk 9"
+# "TAB SHIFT, 0" = "move_to_desk 0"
+# # The neighbouring occupied desk, and moving a panel to the next number.
+# "TAB, right" = "desk next"
+# "TAB, left" = "desk prev"
+# "TAB SHIFT, right" = "move_to_desk next"
+# "TAB SHIFT, left" = "move_to_desk prev"
+# Widget tiles from widgets/: the same bind opens, focuses and closes them.
+"$mod, c" = "widget clock"
+"$mod, n" = "widget notes"
+# Telegram's emoji, sticker and GIF panel as a tile; picks go to the active chat.
+"$mod, e" = "widget stickers"
+", F1" = "help"
+", F2" = "chat_list"

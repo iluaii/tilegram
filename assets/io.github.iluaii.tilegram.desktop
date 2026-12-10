@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tilegram
+GenericName=Tiling Telegram client
+Comment=Telegram Desktop with tiled chats and a shell you can rewrite
+Exec="@RUN@" -- %u
+Icon=io.github.iluaii.tilegram
+Terminal=false
+Categories=Chat;Network;InstantMessaging;Qt;
+Keywords=tg;chat;im;messaging;messenger;tiling;
+SingleMainWindow=true

@@ -1,0 +1,27 @@
+# Telegram Desktop sources and their build: a separate git repository,
+# Tilegram keeps only patches/ (export-patches.sh).
+/tdesktop/
+
+# The local roadmap.
+/plan.md
+
+# Build output.
+/out/
+build/
+build-*/
+CMakeUserPresets.json
+compile_commands.json
+
+# Editors and tools.
+.cache/
+.vscode/
+.idea/
+*.user
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Logs and crash dumps from test runs.
+*.log
+*.dmp

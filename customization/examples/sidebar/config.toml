@@ -1,0 +1,8 @@
+# A sidebar with every chat of the current folder instead of the tray.
+[general]
+shell = "shell.qml"
+
+# Switching to this theme.
+[animation.theme]
+style = "slide"
+duration_ms = 450

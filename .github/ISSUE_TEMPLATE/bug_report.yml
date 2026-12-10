@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in Tilegram doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report! If plain Telegram Desktop does the same,
+        the bug is Telegram's: please report it to Telegram instead.
+        Settings → Tilegram → Report a bug fills in the system details.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+      placeholder: |
+        1. Opened two chats side by side
+        2. Pressed Alt+Ctrl+Left
+        3. Expected the panels to swap, but…
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or video
+      description: Drag files here. A short video helps with animations and focus.
+  - type: textarea
+    id: config
+    attributes:
+      label: Config
+      description: The part of config.toml that matters, if it's about a theme, binds or widgets.
+      render: toml
+  - type: textarea
+    id: system
+    attributes:
+      label: System
+      description: Tilegram and Telegram versions, OS, display server and theme.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        For crashes and freezes: log.txt from the working folder
+        (Report a bug → Log folder). Look it through first: it has no
+        messages, but may have chat ids and file paths.

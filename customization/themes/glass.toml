@@ -1,0 +1,38 @@
+# Glass: a transparent window and translucent chats; with compositor blur the desktop shows through blurred.
+
+[palette]
+canvas = "#00000000"
+surface = "#661c1b22"
+accent = "#9fd8ff"
+text = "#f2f4f8"
+muted = "#8a93a6"
+unread = "#ff6b8b"
+
+[chat]
+gap = 8
+radius = 12
+border_width = 1
+focus_width = 2
+border = "#33ffffff"
+wallpaper_opacity = 0.55
+
+[tray.style]
+fill = "#8c16151c"
+border = "#33ffffff"
+border_width = 1
+radius = 14
+
+[animation]
+duration_ms = 220
+curve = "out_expo"
+
+[animation.open]
+style = "pop"
+
+[animation.close]
+style = "pop"
+
+# Switching to this theme.
+[animation.theme]
+style = "dissolve"
+duration_ms = 600

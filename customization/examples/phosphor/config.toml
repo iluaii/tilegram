@@ -1,0 +1,105 @@
+# Phosphor: a green-screen terminal from the eighties. Pixel monospace, no
+# avatars, no rounded corners, text tabs, terminal toasts and beeps.
+# A stress test of customization: it touches nearly every setting.
+#
+# Pick it in the theme menu (Alt+T) or include it from your config.toml:
+#   source = ["/path/to/customization/examples/phosphor/config.toml"]
+
+[general]
+shell = "shell.qml"
+
+[palette]
+canvas = "#ff030703"
+surface = "#ff071207"
+accent = "#ff39ff6a"
+text = "#ffaef5bd"
+muted = "#ff1c4d26"
+unread = "#ffffb000"
+
+[chat]
+wallpaper = false
+gap = 6
+radius = 0
+border_width = 1
+focus_width = 2
+background = "canvas"
+border = "muted"
+focus = "accent"
+
+[workspace]
+open = "split"
+
+[notifications]
+mode = "shell"
+position = "bottom_right"
+timeout_ms = 8000
+max = 5
+
+[sounds]
+volume = 0.35
+click = "sounds/click.wav"
+send = "sounds/send.wav"
+open = "sounds/open.wav"
+close = "sounds/close.wav"
+focus = "sounds/focus.wav"
+toast = "sounds/toast.wav"
+
+[background]
+widgets = []
+
+[drawer]
+animation = "fade"
+ears = false
+padding = 8
+
+[telegram]
+recolor = true
+bubble_radius = 1
+message_width = 640
+font = "DepartureMono Nerd Font"
+
+[telegram.colors]
+msgOutBg = "#0b2412"
+msgInBg = "#061006"
+msgOutBgSelected = "#14401f"
+msgInBgSelected = "#0f2a12"
+historyComposeAreaBg = "canvas"
+dialogsUnreadBg = "unread"
+historyLinkInFg = "unread"
+historyLinkOutFg = "unread"
+
+[tray]
+edge = "bottom"
+
+[tray.style]
+fill = "canvas"
+border = "accent"
+border_width = 1
+radius = 0
+spacing = 0
+size = 24
+
+[animation]
+duration_ms = 90
+curve = "out_cubic"
+
+[animation.curves]
+# Lands at once and shivers a little, like a beam settling.
+crt = [0.2, 1.4, 0.4, 1.0]
+
+# Only a new panel shivers: on focus and moves an overshoot shakes the frame.
+[animation.open]
+style = "pop"
+curve = "crt"
+
+[animation.close]
+style = "fade"
+
+[animation.desk]
+style = "fade"
+
+# Switching to and from this theme: the screen is retyped line by line.
+[animation.theme]
+style = "rebuild"
+duration_ms = 1100
+curve = "linear"

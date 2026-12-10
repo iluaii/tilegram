@@ -1,0 +1,39 @@
+# Orbit: an example of a fully custom shell with a chat rail, a bar with folders and a clock, popups and a dashboard.
+# Colors come from the current Telegram theme, so the shell and the chats match.
+#
+# Include it from ~/.config/tilegram/config.toml:
+#   source = ["/path/to/customization/examples/orbit/config.toml"]
+
+[general]
+shell = "shell.qml"
+
+[palette]
+canvas = "tg:windowBg"
+surface = "tg:windowBgOver"
+accent = "tg:windowActiveTextFg"
+text = "tg:windowFg"
+muted = "tg:windowSubTextFg"
+unread = "tg:dialogsUnreadBg"
+
+[chat]
+gap = 8
+radius = 12
+border_width = 0
+focus_width = 2
+background = "surface"
+focus = "accent"
+
+[animation]
+duration_ms = 200
+curve = "out_cubic"
+
+[binds]
+"$mod, d" = "shell dashboard"
+"$mod, slash" = "search"
+"$mod, i" = "info"
+
+# Switching to this theme.
+[animation.theme]
+style = "random"
+styles = ["wipe", "slide", "dissolve"]
+duration_ms = 600

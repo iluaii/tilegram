@@ -1,0 +1,19 @@
+# The built-in shell in the colors of the current Telegram theme; follows Telegram theme changes.
+# Use from config.toml: source = ["path/to/telegram.toml"]
+
+[palette]
+canvas = "tg:windowBg"
+surface = "tg:windowBgOver"
+accent = "tg:windowActiveTextFg"
+text = "tg:windowFg"
+muted = "tg:windowSubTextFg"
+unread = "tg:dialogsUnreadBg"
+
+# The shell takes its colors from Telegram — no point recoloring Telegram back.
+[telegram]
+recolor = false
+
+# Switching to this theme.
+[animation.theme]
+style = "fade"
+duration_ms = 500
