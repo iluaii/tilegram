@@ -40,6 +40,12 @@ private Q_SLOTS:
 		const auto &values = result.config->values;
 		QCOMPARE(values["chat"].toMap()["focus"].toString(), QString("#7aa2f7"));
 		QCOMPARE(values["tray"].toMap()["style"].toMap()["fill"].toString(), QString("#e6131519"));
+		const auto tray = values["tray"].toMap();
+		QCOMPARE(tray["visible_chats"].toLongLong(), 10);
+		QCOMPARE(tray["align"].toString(), QString("center"));
+		const auto style = tray["style"].toMap();
+		QCOMPARE(style["padding"].toLongLong(), 6);
+		QCOMPARE(style["island_gap"].toLongLong(), 8);
 		QVERIFY(!values.contains("binds"));
 		QCOMPARE(Command(*result.config, QKeySequence(Qt::ALT | Qt::Key_Left)), QString("focus l"));
 		QCOMPARE(Command(*result.config, QKeySequence(Qt::ALT | Qt::Key_Q)), QString("close"));
@@ -113,6 +119,33 @@ private Q_SLOTS:
 				QByteArray("[widgets.\"a b\"]\nx = 1\n"),
 				QByteArray("[widgets.work]\nsource = \"../notes\"\n"),
 				QByteArray("[widgets.work]\nwidth = 5\n"),
+			}) {
+			user = Write(dir, "config.toml", bad);
+			QVERIFY2(!Tilegram::LoadConfig(Defaults(), user).config, bad.constData());
+		}
+	}
+
+	// [tray] visible_chats and the layout keys around it.
+	void trayLayout() {
+		QTemporaryDir dir;
+		auto user = Write(dir, "config.toml",
+			"[tray]\nvisible_chats = 16\nalign = \"end\"\n"
+			"[tray.style]\npadding = 2\nisland_gap = 20\n");
+		auto result = Tilegram::LoadConfig(Defaults(), user);
+		QVERIFY2(result.config, qPrintable(result.error));
+		const auto tray = result.config->values["tray"].toMap();
+		QCOMPARE(tray["visible_chats"].toLongLong(), 16);
+		QCOMPARE(tray["align"].toString(), QString("end"));
+		const auto style = tray["style"].toMap();
+		QCOMPARE(style["padding"].toLongLong(), 2);
+		QCOMPARE(style["island_gap"].toLongLong(), 20);
+
+		for (const auto &bad : {
+				QByteArray("[tray]\nvisible_chats = 9\n"),
+				QByteArray("[tray]\nvisible_chats = 65\n"),
+				QByteArray("[tray]\nalign = \"middle\"\n"),
+				QByteArray("[tray.style]\npadding = 41\n"),
+				QByteArray("[tray.style]\nisland_gap = -1\n"),
 			}) {
 			user = Write(dir, "config.toml", bad);
 			QVERIFY2(!Tilegram::LoadConfig(Defaults(), user).config, bad.constData());

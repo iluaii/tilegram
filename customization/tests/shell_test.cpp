@@ -188,6 +188,160 @@ private Q_SLOTS:
 		QVERIFY(!api->property("folderMode").toBool());
 	}
 
+	// [tray] visible_chats: more items than the ten keyboard slots.
+	void trayVisibleChats() {
+		QTemporaryDir config;
+		QVERIFY(config.isValid());
+		const auto write = [&](const QByteArray &text) {
+			QFile file(QDir(config.path()).filePath("config.toml"));
+			if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+			file.write(text);
+			return true;
+		};
+		QVERIFY(write("[tray]\nvisible_chats = 16\n[background]\nwidgets = []\n"));
+
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		shell.resize(900, 400);
+		shell.show();
+		QSignalSpy configured(&shell, &Tilegram::Shell::configChanged);
+		QTRY_COMPARE(configured.size(), 1);
+		QVERIFY(shell.ready());
+
+		QVariantList chats;
+		for (auto i = 0; i < 40; ++i) {
+			chats.push_back(Chat(i));
+		}
+		shell.setChats(chats);
+
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view);
+		const auto api = view->rootContext()->contextProperty("tilegram").value<QObject*>();
+		QVERIFY(api);
+		const auto tray = api->property("trayModel").value<QAbstractItemModel*>();
+		QVERIFY(tray);
+
+		const auto chatItems = [&] {
+			auto result = QVector<QVariantMap>();
+			for (auto i = 0; i != tray->rowCount(); ++i) {
+				const auto entry = tray->data(
+					tray->index(i, 0),
+					Qt::UserRole).toMap();
+				if (entry.value("kind").toString() == "chat") {
+					result.push_back(entry.value("item").toMap());
+				}
+			}
+			return result;
+		};
+		QCOMPARE(chatItems().size(), 16);
+		// The ten keys cover the first ten shown, the rest have no slot.
+		QCOMPARE(chatItems()[0].value("slot").toInt(), 1);
+		QCOMPARE(chatItems()[9].value("slot").toInt(), 0);
+		QCOMPARE(chatItems()[10].value("slot").toInt(), -1);
+		QCOMPARE(chatItems().last().value("id").toString(), QString("16"));
+
+		// The window moves through the list and stops on the last 16.
+		for (auto i = 0; i < 100; ++i) {
+			shell.dispatch("tray_scroll next");
+		}
+		QCOMPARE(chatItems().size(), 16);
+		QCOMPARE(chatItems().first().value("id").toString(), QString("25"));
+		QCOMPARE(chatItems().last().value("id").toString(), QString("40"));
+
+		// A key still picks the chat it names in the shown window.
+		QSignalSpy commands(&shell, &Tilegram::Shell::command);
+		shell.dispatch("tray_slot 1");
+		QCOMPARE(commands.size(), 1);
+		QCOMPARE(commands[0][1].toStringList(), (QStringList{ "25", "toggle" }));
+
+		// Hot reload: the shown window follows visible_chats at once.
+		QVERIFY(write("[tray]\nvisible_chats = 12\n[background]\nwidgets = []\n"));
+		shell.reload();
+		QCOMPARE(chatItems().size(), 12);
+		QVERIFY(tray->rowCount() > 0);
+	}
+
+	// The tray's items stay inside it in every orientation, and an item
+	// that does not fit scrolls instead of spilling out.
+	void trayLayout() {
+		QTemporaryDir config;
+		QVERIFY(config.isValid());
+		const auto put = [&](const QByteArray &name, const QByteArray &text) {
+			QFile file(QDir(config.path()).filePath(name));
+			QVERIFY(file.open(QIODevice::WriteOnly));
+			file.write(text);
+		};
+		put("shell.qml",
+			"import QtQuick\n"
+			"import Tilegram.Ui\n"
+			"Item {\n"
+			"    id: root\n"
+			"    Tray { id: tray; objectName: \"tray\"; edge: tilegram.config.tray.edge }\n"
+			"}\n");
+		put("config.toml", "[tray]\nedge = \"left\"\navatar_size = 40\nvisible_chats = 16\n"
+			"[background]\nwidgets = []\n");
+
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		shell.resize(400, 300);
+		shell.show();
+		QSignalSpy configured(&shell, &Tilegram::Shell::configChanged);
+		QTRY_COMPARE(configured.size(), 1);
+		QVERIFY(shell.ready());
+
+		QVariantList chats;
+		for (auto i = 0; i < 30; ++i) {
+			chats.push_back(Chat(i));
+		}
+		shell.setChats(chats);
+
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view);
+		QTRY_VERIFY(view->rootObject() != nullptr);
+		const auto tray = view->rootObject()->findChild<QQuickItem*>("tray");
+		QVERIFY(tray);
+		QTRY_COMPARE(tray->property("edge").toString(), QString("left"));
+		QTRY_VERIFY(tray->height() > 0);
+
+		// The background is inside the tray and clips its items.
+		const auto background = tray->childItems().value(0);
+		QVERIFY(background);
+		QVERIFY(background->clip());
+		QCOMPARE(background->width(), tray->width() - 2 * tray->property("inset").toInt());
+		QCOMPARE(background->height(), tray->height() - 2 * tray->property("inset").toInt());
+
+		// The content is wider than the avatar's cell: the tray grew for it.
+		QVERIFY(tray->width() >= 40 + 8 + 2 * tray->property("inset").toInt());
+
+		// 16 items do not fit into 300 px: the tray scrolls them.
+		QQuickItem *viewport = nullptr;
+		for (const auto item : tray->findChildren<QQuickItem*>()) {
+			if (QString(item->metaObject()->className()).contains("Flickable")) {
+				viewport = item;
+			}
+		}
+		QVERIFY(viewport);
+		QTRY_VERIFY(viewport->property("contentHeight").toReal() > viewport->height());
+		QVERIFY(viewport->clip());
+
+		// One island per run of items, with tray.style.island_gap between
+		// them. The background clips the ones scrolled out of the tray.
+		QTRY_VERIFY(tray->property("islandRects").toList().size() >= 3);
+		const auto islands = tray->property("islandRects").toList();
+		auto previousEnd = -1.0;
+		for (const auto &island : islands) {
+			const auto rect = island.toMap();
+			QCOMPARE(rect.value("x").toReal(), 0.0);
+			QCOMPARE(rect.value("w").toReal(), double(background->width()));
+			QVERIFY(rect.value("h").toReal() > 0);
+			const auto y = rect.value("y").toReal();
+			if (previousEnd < 0) {
+				QCOMPARE(y, 0.0);
+			} else {
+				QVERIFY(qAbs(y - previousEnd - 8) <= 0.5);
+			}
+			previousEnd = y + rect.value("h").toReal();
+		}
+	}
+
 	void themeMenuAndShellSwitchFromQml() {
 		QTemporaryDir config;
 		QVERIFY(config.isValid());

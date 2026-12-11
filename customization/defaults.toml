@@ -225,8 +225,15 @@ font = ""
 # top, bottom, left or right.
 edge = "top"
 avatar_size = 22
-# true — the tray is as long as its contents, centered on the edge.
+# true — the tray is as long as its contents and sits on the edge per align.
 compact = true
+# start, center or end: where the tray sits along its edge and where its
+# items sit when the tray is longer than them (compact = false).
+align = "center"
+# Chats or folders shown at once, 10…64: more than the ten keys below,
+# which still cover the first ten shown. The wheel and tray_scroll move
+# the shown window along the list.
+visible_chats = 10
 # Items in the Chats and Folders modes, in order.
 # Also available: spacer, divider, gap (ends an island when
 # tray.style.islands is on), settings, list (Telegram's chat list), theme
@@ -250,7 +257,12 @@ border_width = 1
 # Half the island height or more: round ends.
 radius = 18
 spacing = 3
-# Tray thickness.
+# Space between the tray's edge and its first and last item, on its own:
+# the radius no longer sets it.
+padding = 6
+# Space between two islands.
+island_gap = 8
+# Tray thickness. A tray whose items need more room across grows.
 size = 44
 # true — each run of items between gap items is a separate island.
 islands = true

@@ -2,12 +2,15 @@
 import QtQuick
 import Tilegram.Ui
 
-Row {
+Flow {
     id: bar
 
     property var options: ({})
+    // A tray on the left or right edge: the items stack across.
+    property bool vertical: false
     readonly property var colors: tilegram.config.palette
 
+    flow: bar.vertical ? Flow.TopToBottom : Flow.LeftToRight
     spacing: 4
 
     Weather {
@@ -20,14 +23,12 @@ Row {
     }
 
     Text {
-        anchors.verticalCenter: parent.verticalCenter
         text: weather.ready ? weather.icon : "☁"
         color: bar.colors.accent
         opacity: weather.ready ? 1 : 0.5
         font.pixelSize: 13
     }
     Text {
-        anchors.verticalCenter: parent.verticalCenter
         visible: weather.ready
         text: Math.round(weather.temperature) + "°"
         color: bar.colors.text

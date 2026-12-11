@@ -4,13 +4,16 @@
 import QtQuick
 import Tilegram
 
-Row {
+Flow {
     id: bar
 
+    property var options: ({})
+    // A tray on the left or right edge: the items stack across.
+    property bool vertical: false
     readonly property var colors: tilegram.config.palette
     readonly property int size: tilegram.config.tray.avatar_size
-    property var options: ({})
 
+    flow: bar.vertical ? Flow.TopToBottom : Flow.LeftToRight
     spacing: 3
 
     SystemStats {
@@ -18,34 +21,37 @@ Row {
         interval: 2000
     }
 
-    Repeater {
-        model: [
-            stats.cpu,
-            stats.memoryTotal > 0 ? stats.memoryUsed / stats.memoryTotal : 0,
-        ]
-        delegate: Rectangle {
-            required property real modelData
-            required property int index
-            anchors.verticalCenter: parent.verticalCenter
-            width: 4
-            height: bar.size * 0.7
-            radius: 2
-            color: Qt.alpha(bar.colors.text, 0.15)
+    Row {
+        spacing: 3
 
-            Rectangle {
-                anchors.bottom: parent.bottom
-                width: parent.width
-                height: Math.max(2, parent.height * parent.modelData)
+        Repeater {
+            model: [
+                stats.cpu,
+                stats.memoryTotal > 0 ? stats.memoryUsed / stats.memoryTotal : 0,
+            ]
+            delegate: Rectangle {
+                required property real modelData
+                required property int index
+                width: 4
+                height: bar.size * 0.7
                 radius: 2
-                color: parent.index === 0 ? bar.colors.accent : bar.colors.text
-                Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                color: Qt.alpha(bar.colors.text, 0.15)
+
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: Math.max(2, parent.height * parent.modelData)
+                    radius: 2
+                    color: parent.index === 0 ? bar.colors.accent : bar.colors.text
+                    Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                }
             }
         }
     }
 
+    // In a vertical tray the bars are the whole look: no room for a label.
     Text {
-        visible: bar.options.bar_text !== false
-        anchors.verticalCenter: parent.verticalCenter
+        visible: !bar.vertical && bar.options.bar_text !== false
         leftPadding: 2
         text: Math.round(stats.cpu * 100) + "%"
         color: bar.colors.text

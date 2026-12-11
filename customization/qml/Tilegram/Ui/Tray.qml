@@ -10,27 +10,44 @@ Item {
     readonly property var style: config.style
     readonly property bool vertical: edge === "left" || edge === "right"
     readonly property bool compact: config.compact
-    readonly property int thickness: style.size
     // islands: groups of items between gap items get backgrounds of their
     // own, like fwm's tray; the tray itself stays transparent.
     readonly property bool islands: style.islands
+    // A gap around the background while the tray floats free of the edge.
     readonly property int inset: compact || islands ? 4 : 0
-    readonly property int padding: Math.max(6, Math.min(style.radius, 14))
+    // Space between the tray's edge and its first and last item.
+    readonly property int padding: style.padding
     // Space between two islands.
-    readonly property int islandGap: 8
+    readonly property int islandGap: style.island_gap
+    // Where the items sit along the edge: start, center or end.
+    readonly property bool alignStart: config.align === "start"
+    readonly property bool alignEnd: config.align === "end"
+    // Thickness across the edge. Items that need more room across the tray
+    // make it thicker: they never spill out of it.
+    readonly property int thickness: Math.max(style.size,
+        (vertical ? content.implicitWidth : content.implicitHeight) + 2 * inset)
     property var islandRects: []
     readonly property int duration: tilegram.config.animation.duration_ms
     readonly property var bezier: tilegram.config.animation.bezier.concat([1, 1])
     readonly property real available: vertical ? parent.height : parent.width
-    readonly property real length: compact
-        ? Math.min(available, (vertical ? content.implicitHeight : content.implicitWidth)
-            + 2 * (padding + inset))
-        : available
+    // The length the items need, with the padding and the gap around them.
+    readonly property real wanted: (vertical
+        ? content.implicitHeight
+        : content.implicitWidth) + 2 * (padding + inset)
+    readonly property real length: compact ? Math.min(available, wanted) : available
 
     width: vertical ? thickness : length
     height: vertical ? length : thickness
-    x: edge === "right" ? parent.width - width : vertical ? 0 : Math.round((parent.width - width) / 2)
-    y: edge === "bottom" ? parent.height - height : vertical ? Math.round((parent.height - height) / 2) : 0
+    x: edge === "right" ? parent.width - width
+        : vertical ? 0
+        : alignStart ? 0
+        : alignEnd ? parent.width - width
+        : Math.round((parent.width - width) / 2)
+    y: edge === "bottom" ? parent.height - height
+        : !vertical ? 0
+        : alignStart ? 0
+        : alignEnd ? parent.height - height
+        : Math.round((parent.height - height) / 2)
 
     Behavior on width {
         enabled: !tray.vertical
@@ -50,6 +67,12 @@ Item {
     onWidthChanged: Qt.callLater(placeIslands)
     onHeightChanged: Qt.callLater(placeIslands)
 
+    // The selected item stays in view when the catch zone moves.
+    Connections {
+        target: tilegram
+        function onTrayChanged() { Qt.callLater(tray.revealSelection) }
+    }
+
     // Backgrounds of the islands: one for each run of items between gaps.
     function placeIslands() {
         if (!tray.islands) {
@@ -68,10 +91,11 @@ Item {
         const flush = () => {
             if (from < 0)
                 return
+            // The background clips what is scrolled out of the tray.
             const start = from - tray.padding, end = to + tray.padding
             result.push(tray.vertical
-                ? { x: 0, y: content.y + start, w: background.width, h: end - start }
-                : { x: content.x + start, y: 0, w: end - start, h: background.height })
+                ? { x: 0, y: start, w: background.width, h: end - start }
+                : { x: start, y: 0, w: end - start, h: background.height })
             from = to = -1
         }
         for (const cell of cells) {
@@ -82,27 +106,40 @@ Item {
             const size = tray.vertical ? cell.height : cell.width
             if (size <= 0)
                 continue
-            const a = tray.vertical ? cell.y : cell.x
+            // Where the item is now: laid out, aligned and scrolled.
+            const point = cell.mapToItem(background, 0, 0)
+            const at = tray.vertical ? point.y : point.x
             if (from < 0)
-                from = a
-            to = a + size
+                from = at
+            to = at + size
         }
         flush()
         islandRects = result
     }
 
-    Repeater {
-        model: tray.islandRects
-        delegate: Rectangle {
-            required property var modelData
-            x: background.x + modelData.x
-            y: background.y + modelData.y
-            width: modelData.w
-            height: modelData.h
-            color: tray.style.fill
-            radius: Math.min(tray.style.radius, Math.min(width, height) / 2)
-            border.width: tilegram.pendingOpen !== "" ? Math.max(1, tray.style.border_width) : tray.style.border_width
-            border.color: tilegram.pendingOpen !== "" ? tilegram.config.palette.accent : tray.style.border
+    // Scroll the tray so the selected chat or folder is seen.
+    function revealSelection() {
+        let selected = null
+        for (let i = 0; i < content.children.length; ++i) {
+            const cell = content.children[i]
+            if (cell.item !== undefined && cell.item.selected)
+                selected = cell
+        }
+        if (!selected)
+            return
+        const point = selected.mapToItem(content, 0, 0)
+        const low = tray.vertical ? point.y : point.x
+        const high = tray.vertical ? point.y + selected.height : point.x + selected.width
+        const view = tray.vertical ? viewport.contentY : viewport.contentX
+        const extent = tray.vertical ? viewport.height : viewport.width
+        const total = tray.vertical ? viewport.contentHeight : viewport.contentWidth
+        if (low < view) {
+            if (tray.vertical) viewport.contentY = low
+            else viewport.contentX = low
+        } else if (high > view + extent) {
+            const next = Math.min(high - extent, Math.max(0, total - extent))
+            if (tray.vertical) viewport.contentY = next
+            else viewport.contentX = next
         }
     }
 
@@ -115,45 +152,110 @@ Item {
         border.width: tray.islands ? 0
             : tilegram.pendingOpen !== "" ? Math.max(1, tray.style.border_width) : tray.style.border_width
         border.color: tilegram.pendingOpen !== "" ? tilegram.config.palette.accent : tray.style.border
-        clip: !tray.islands
+        clip: true
 
-        // The wheel moves the catch zone ($mod+1…0) along the list.
+        // Backgrounds of the islands, under the items.
+        Repeater {
+            model: tray.islandRects
+            delegate: Rectangle {
+                required property var modelData
+                x: modelData.x
+                y: modelData.y
+                width: modelData.w
+                height: modelData.h
+                color: tray.style.fill
+                radius: Math.min(tray.style.radius, Math.min(width, height) / 2)
+                border.width: tilegram.pendingOpen !== "" ? Math.max(1, tray.style.border_width) : tray.style.border_width
+                border.color: tilegram.pendingOpen !== "" ? tilegram.config.palette.accent : tray.style.border
+            }
+        }
+
+        // The items. When they don't fit, they scroll inside the tray.
+        Flickable {
+            id: viewport
+            anchors.fill: parent
+            anchors.leftMargin: tray.vertical ? 0 : tray.padding
+            anchors.rightMargin: tray.vertical ? 0 : tray.padding
+            anchors.topMargin: tray.vertical ? tray.padding : 0
+            anchors.bottomMargin: tray.vertical ? tray.padding : 0
+            contentWidth: tray.vertical ? width : content.x + content.width
+            contentHeight: tray.vertical ? content.y + content.height : height
+            flickableDirection: tray.vertical ? Flickable.VerticalFlick : Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            // The wheel scrolls it; a press belongs to the items, not a drag.
+            interactive: false
+            clip: true
+            onContentXChanged: Qt.callLater(tray.placeIslands)
+            onContentYChanged: Qt.callLater(tray.placeIslands)
+
+            GridLayout {
+                id: content
+                // Along the tray the items fill it; across it they keep
+                // their size and sit centered.
+                width: tray.vertical ? Math.max(implicitWidth, viewport.width) : implicitWidth
+                height: tray.vertical ? implicitHeight : Math.max(implicitHeight, viewport.height)
+                x: tray.vertical ? Math.round((viewport.width - width) / 2)
+                    : width >= viewport.width ? 0
+                    : tray.alignStart ? 0
+                    : tray.alignEnd ? viewport.width - width
+                    : Math.round((viewport.width - width) / 2)
+                y: tray.vertical
+                    ? height >= viewport.height ? 0
+                    : tray.alignStart ? 0
+                    : tray.alignEnd ? viewport.height - height
+                    : Math.round((viewport.height - height) / 2)
+                    : 0
+                flow: tray.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+                rows: tray.vertical ? -1 : 1
+                columns: tray.vertical ? 1 : -1
+                rowSpacing: tray.style.spacing
+                columnSpacing: tray.style.spacing
+                onXChanged: Qt.callLater(tray.placeIslands)
+                onYChanged: Qt.callLater(tray.placeIslands)
+                onImplicitWidthChanged: Qt.callLater(tray.placeIslands)
+                onImplicitHeightChanged: Qt.callLater(tray.placeIslands)
+
+                Repeater {
+                    model: tilegram.trayModel
+                    delegate: TrayCell {
+                        vertical: tray.vertical
+                        stretch: !tray.compact
+                        gapSize: Math.max(0, tray.islandGap + 2 * tray.padding - 2 * tray.style.spacing)
+                        onXChanged: Qt.callLater(tray.placeIslands)
+                        onYChanged: Qt.callLater(tray.placeIslands)
+                        onWidthChanged: Qt.callLater(tray.placeIslands)
+                        onHeightChanged: Qt.callLater(tray.placeIslands)
+                        onVisibleChanged: Qt.callLater(tray.placeIslands)
+                    }
+                }
+            }
+        }
+
+        // The wheel scrolls the items that don't fit, then moves the catch
+        // zone ($mod+1…0) along the list.
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.NoButton
             property real collected: 0
             onWheel: wheel => {
-                collected += wheel.angleDelta.y + wheel.angleDelta.x
+                const delta = wheel.angleDelta.y + wheel.angleDelta.x
+                const at = tray.vertical ? viewport.contentY : viewport.contentX
+                const max = tray.vertical
+                    ? viewport.contentHeight - viewport.height
+                    : viewport.contentWidth - viewport.width
+                if (max > 0 && (delta < 0 ? at < max : at > 0)) {
+                    const next = Math.max(0, Math.min(max, at - delta))
+                    if (tray.vertical)
+                        viewport.contentY = next
+                    else
+                        viewport.contentX = next
+                    collected = 0
+                    return
+                }
+                collected += delta
                 while (Math.abs(collected) >= 120) {
                     tilegram.dispatch(collected < 0 ? "tray_scroll next" : "tray_scroll prev")
                     collected += collected < 0 ? 120 : -120
-                }
-            }
-        }
-
-        GridLayout {
-            id: content
-            x: tray.vertical && tray.compact ? Math.round((parent.width - width) / 2) : tray.padding
-            y: tray.vertical ? tray.padding : Math.round((parent.height - height) / 2)
-            width: tray.vertical && tray.compact ? implicitWidth : parent.width - 2 * tray.padding
-            height: tray.vertical ? parent.height - 2 * tray.padding : implicitHeight
-            flow: tray.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-            rows: tray.vertical ? -1 : 1
-            columns: tray.vertical ? 1 : -1
-            rowSpacing: tray.style.spacing
-            columnSpacing: tray.style.spacing
-
-            Repeater {
-                model: tilegram.trayModel
-                delegate: TrayCell {
-                    vertical: tray.vertical
-                    stretch: !tray.compact
-                    gapSize: tray.islandGap + 2 * tray.padding - 2 * tray.style.spacing
-                    onXChanged: Qt.callLater(tray.placeIslands)
-                    onYChanged: Qt.callLater(tray.placeIslands)
-                    onWidthChanged: Qt.callLater(tray.placeIslands)
-                    onHeightChanged: Qt.callLater(tray.placeIslands)
-                    onVisibleChanged: Qt.callLater(tray.placeIslands)
                 }
             }
         }
