@@ -51,6 +51,115 @@ class ShellTest final : public QObject {
 	Q_OBJECT
 
 private Q_SLOTS:
+	void modularTray() {
+		QTemporaryDir config;
+		QFile theme(QDir::current().filePath("themes/modular-sidebar.toml"));
+		QVERIFY(theme.open(QIODevice::ReadOnly));
+		QFile file(config.filePath("config.toml"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(theme.readAll());
+		file.write("\n[background]\nwidgets = []\n");
+		file.close();
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		auto avatarRequests = 0;
+		shell.avatar = [&](const QString &, int size) {
+			++avatarRequests;
+			QImage image(size, size, QImage::Format_ARGB32);
+			image.fill(Qt::green);
+			return image;
+		};
+		shell.resize(900, 400);
+		shell.show();
+		QTRY_VERIFY(shell.ready());
+		QVariantList chats;
+		for (auto i = 0; i != 2000; ++i) {
+			auto chat = Chat(i);
+			chat["avatar"] = QString("image://tilegram/%1/modular").arg(i + 1);
+			chats.push_back(chat);
+		}
+		shell.setChats(chats);
+		shell.setFolders({ QVariantMap{ { "id", 0 }, { "name", "All" } },
+			QVariantMap{ { "id", 1 }, { "name", "Work" } } });
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view);
+		const auto api = view->rootContext()->contextProperty("tilegram").value<QObject*>();
+		QVERIFY(api);
+		QAbstractItemModel *chatModel = nullptr;
+		QVERIFY(QMetaObject::invokeMethod(api, "trayBlockModel", Q_RETURN_ARG(QAbstractItemModel*, chatModel),
+			Q_ARG(QString, QString("chats"))));
+		QVERIFY(chatModel);
+		QCOMPARE(chatModel->rowCount(), 1997);
+		QSignalSpy changed(chatModel, &QAbstractItemModel::dataChanged);
+		shell.updateChats({ { 20, Chat(20, 7) } });
+		QCOMPARE(changed.size(), 1);
+		QAbstractItemModel *folderModel = nullptr;
+		QVERIFY(QMetaObject::invokeMethod(api, "trayBlockModel", Q_RETURN_ARG(QAbstractItemModel*, folderModel),
+			Q_ARG(QString, QString("folders"))));
+		QCOMPARE(folderModel->rowCount(), 2);
+		QSignalSpy commands(&shell, &Tilegram::Shell::command);
+		shell.dispatch("folder 1");
+		QVERIFY(!api->property("folderMode").toBool());
+		QCOMPARE(commands.size(), 1);
+		QCOMPARE(commands.front().front().toString(), QString("folder"));
+		const auto root = view->rootObject();
+		const auto descendants = [](QQuickItem *parent, const QString &name) {
+			QList<QQuickItem*> found, pending{ parent };
+			while (!pending.isEmpty()) {
+				const auto item = pending.takeFirst();
+				if (item->objectName() == name) found.push_back(item);
+				pending.append(item->childItems());
+			}
+			return found;
+		};
+		QTRY_VERIFY(!descendants(root, "trayBlock_controls").isEmpty());
+		const auto controls = descendants(root, "trayBlock_controls").front();
+		const auto list = descendants(root, "trayBlock_chats").value(0);
+		const auto folders = descendants(root, "trayBlock_folders").value(0);
+		QVERIFY(list);
+		QVERIFY(folders);
+		QTRY_VERIFY(controls->height() > 0);
+		const auto scrollList = descendants(list, "trayBlockList").value(0);
+		QVERIFY(scrollList);
+		QTRY_VERIFY(scrollList->property("contentHeight").toReal() > scrollList->height());
+		QVERIFY(controls->mapToItem(root, QPointF()).y() + controls->height() <= root->height());
+		QTRY_VERIFY(list->mapToItem(root, QPointF()).y() + list->height()
+			<= controls->mapToItem(root, QPointF()).y());
+		const auto cells = descendants(controls, "trayCell");
+		QCOMPARE(cells.size(), 4);
+		QVERIFY(qAbs(cells[0]->mapToItem(controls, QPointF()).y() - cells[3]->mapToItem(controls, QPointF()).y()) < 1);
+		const auto visibleCells = descendants(list, "trayCell");
+		QVERIFY(visibleCells.size() < 50);
+		QVERIFY(avatarRequests < 50);
+		QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+		QVERIFY(theme.seek(0));
+		auto updated = theme.readAll();
+		updated.replace("start = [\"folders\", \"pinned\"]", "start = [\"pinned\", \"folders\"]");
+		updated.replace("items = [\"list\", \"theme\", \"settings\", \"mode\"]\norientation = \"row\"",
+			"items = [\"list\", \"theme\", \"settings\", \"mode\"]\norientation = \"grid\"\ncolumns = 2");
+		file.write(updated);
+		file.write("\n[tray.autohide]\nenabled = true\nanimation = \"none\"\n"
+			"[background]\nwidgets = []\n");
+		file.close();
+		shell.reload();
+		QTRY_COMPARE(api->property("config").toMap()["tray"].toMap()["layout"].toMap()["start"].toStringList().front(), QString("pinned"));
+		QAbstractItemModel *sameModel = nullptr;
+		QVERIFY(QMetaObject::invokeMethod(api, "trayBlockModel", Q_RETURN_ARG(QAbstractItemModel*, sameModel),
+			Q_ARG(QString, QString("chats"))));
+		QCOMPARE(sameModel, chatModel);
+		shell.dispatch("tray_toggle");
+		const auto layer = root->findChild<QQuickItem*>("autohideTrayLayer");
+		QVERIFY(layer);
+		QTRY_VERIFY(layer->isVisible());
+		const auto trayItem = root->findChild<QQuickItem*>("tray");
+		QVERIFY(trayItem);
+		QTRY_VERIFY(!descendants(trayItem, "trayBlock_controls").isEmpty());
+		const auto gridControls = descendants(trayItem, "trayBlock_controls").front();
+		QTRY_COMPARE(descendants(gridControls, "trayCell").size(), 4);
+		const auto gridCells = descendants(gridControls, "trayCell");
+		QTRY_VERIFY(gridCells[2]->mapToItem(gridControls, QPointF()).y()
+			> gridCells[0]->mapToItem(gridControls, QPointF()).y());
+	}
+
 	void trayUpdates() {
 		QTemporaryDir config;
 		QVERIFY(config.isValid());

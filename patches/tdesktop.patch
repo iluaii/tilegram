@@ -12102,12 +12102,13 @@ index 3485bb06ca..558ccdbcf6 100644
  		.targetSection = NotificationsId(),
 diff --git a/Telegram/SourceFiles/tilegram/config.cpp b/Telegram/SourceFiles/tilegram/config.cpp
 new file mode 100644
-index 0000000..3d2579b
+index 0000000..b5c8be1
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/config.cpp
-@@ -0,0 +1,1808 @@
+@@ -0,0 +1,1905 @@
 +#include "tilegram/config.h"
 +
++#include <QtCore/QSet>
 +#include <QtCore/QDir>
 +#include <QtCore/QFile>
 +#include <QtCore/QSaveFile>
@@ -13008,6 +13009,7 @@ index 0000000..3d2579b
 +			u"style"_s,
 +			u"autohide"_s,
 +			u"tab"_s,
++			u"layout"_s, u"blocks"_s,
 +		});
 +		choice(tray, path, u"edge"_s, {
 +			u"top"_s,
@@ -13092,6 +13094,101 @@ index 0000000..3d2579b
 +		integer(style, stylePath, u"badge_radius"_s, 0, 40);
 +		font(style, stylePath);
 +		tray.insert(u"style"_s, style);
++
++		// Named blocks are optional. Unlike the legacy orders, each block may
++		// contain any subset of item categories.
++		const auto blocks = table(tray, path, u"blocks"_s);
++		const auto layout = table(tray, path, u"layout"_s);
++		known(layout, u"tray.layout"_s, { u"start"_s, u"center"_s, u"end"_s });
++		auto used = QSet<QString>();
++		for (const auto &zone : { u"start"_s, u"center"_s, u"end"_s }) {
++			const auto value = layout.value(zone);
++			const auto full = Join(u"tray.layout"_s, zone);
++			if (value.typeId() != QMetaType::QVariantList) {
++				_loader.fail(full, full + u": expected an array of block names"_s);
++			}
++			for (const auto &entry : value.toList()) {
++				const auto name = entry.toString();
++				if (entry.typeId() != QMetaType::QString || !blocks.contains(name)
++					|| used.contains(name)) {
++					_loader.fail(full, full + u": unknown or repeated block "_s + name);
++				}
++				used.insert(name);
++			}
++		}
++		static const auto blockName = QRegularExpression(u"^[A-Za-z0-9_-]{1,64}$"_s);
++		static const auto widgetName = QRegularExpression(u"^widget:[A-Za-z0-9_-]{1,64}$"_s);
++		const auto itemNames = QStringList{ u"pinned"_s, u"chats"_s, u"folders"_s,
++			u"spacer"_s, u"divider"_s, u"gap"_s, u"settings"_s, u"list"_s,
++			u"theme"_s, u"mode"_s, u"desks"_s };
++		const auto blockKeys = QStringList{ u"items"_s, u"orientation"_s, u"rows"_s,
++			u"columns"_s, u"padding"_s, u"spacing"_s, u"margin"_s, u"radius"_s,
++			u"fill"_s, u"border"_s, u"border_width"_s, u"width"_s, u"height"_s,
++			u"min_width"_s, u"max_width"_s, u"min_height"_s, u"max_height"_s,
++			u"align"_s, u"stretch"_s, u"scroll"_s, u"background"_s, u"title"_s,
++			u"avatar_size"_s, u"icon_size"_s, u"font_size"_s, u"name_font_size"_s,
++			u"item_padding"_s, u"item_radius"_s, u"item_alignment"_s,
++			u"stretch_items"_s, u"font"_s, u"name_max_width"_s, u"name_weight"_s,
++			u"content_spacing"_s, u"badge_radius"_s, u"divider_width"_s,
++			u"indicator_width"_s, u"indicator_length"_s, u"spacer_size"_s };
++		auto normalizedBlocks = blocks;
++		for (auto it = blocks.cbegin(); it != blocks.cend(); ++it) {
++			const auto full = Join(u"tray.blocks"_s, it.key());
++			if (!blockName.match(it.key()).hasMatch() || !IsMap(it.value())) {
++				_loader.fail(full, full + u": expected a named block table"_s);
++			}
++			auto block = it.value().toMap();
++			for (auto b = block.cbegin(); b != block.cend(); ++b) {
++				if (!blockKeys.contains(b.key())) {
++					_loader.fail(Join(full, b.key()), u"unknown key "_s + Join(full, b.key()));
++				}
++			}
++			const auto items = block.value(u"items"_s);
++			if (items.typeId() != QMetaType::QVariantList) {
++				_loader.fail(full + u".items"_s, full + u".items: expected an array"_s);
++			}
++			for (const auto &item : items.toList()) {
++				if (item.typeId() != QMetaType::QString || (!itemNames.contains(item.toString())
++					&& !widgetName.match(item.toString()).hasMatch())) {
++					_loader.fail(full + u".items"_s, full + u".items: unknown item"_s);
++				}
++			}
++			for (const auto &key : { u"padding"_s, u"spacing"_s, u"margin"_s,
++				u"radius"_s, u"border_width"_s, u"width"_s, u"height"_s,
++				u"min_width"_s, u"max_width"_s, u"min_height"_s, u"max_height"_s,
++				u"avatar_size"_s, u"icon_size"_s, u"font_size"_s, u"name_font_size"_s,
++				u"item_padding"_s, u"item_radius"_s, u"name_max_width"_s, u"name_weight"_s,
++				u"content_spacing"_s, u"badge_radius"_s, u"divider_width"_s,
++				u"indicator_width"_s, u"indicator_length"_s, u"spacer_size"_s }) {
++				if (block.contains(key)) integer(block, full, key, 0, 10000);
++			}
++			for (const auto &key : { u"rows"_s, u"columns"_s }) {
++				if (block.contains(key)) integer(block, full, key, 1, 100);
++			}
++			for (const auto &key : { u"stretch"_s, u"scroll"_s, u"background"_s, u"stretch_items"_s }) {
++				if (block.contains(key)) boolean(block, full, key);
++			}
++			for (const auto &key : { u"title"_s, u"font"_s }) {
++				if (block.contains(key)) string(block, full, key);
++			}
++			if (block.contains(u"orientation"_s)) choice(block, full, u"orientation"_s,
++				{ u"row"_s, u"column"_s, u"grid"_s });
++			for (const auto &key : { u"align"_s, u"item_alignment"_s }) {
++				if (block.contains(key)) choice(block, full, key, { u"start"_s, u"center"_s, u"end"_s });
++			}
++			for (const auto &axis : { u"width"_s, u"height"_s }) {
++				const auto min = u"min_"_s + axis, max = u"max_"_s + axis;
++				if (block.contains(min) && block.contains(max)
++					&& block.value(min).toLongLong() > block.value(max).toLongLong()) {
++					_loader.fail(full, full + u": minimum exceeds maximum"_s);
++				}
++			}
++			for (const auto &key : { u"fill"_s, u"border"_s }) {
++				if (block.contains(key)) block.insert(key, color(block, full, key));
++			}
++			normalizedBlocks.insert(it.key(), block);
++		}
++		tray.insert(u"blocks"_s, normalizedBlocks);
 +
 +		component(tray.value(u"tab"_s), u"tray.tab"_s, 0);
 +		_root.insert(path, tray);
@@ -18524,10 +18621,10 @@ index 0000000000..36b005a6ce
 +} // namespace Settings
 diff --git a/Telegram/SourceFiles/tilegram/shell.cpp b/Telegram/SourceFiles/tilegram/shell.cpp
 new file mode 100644
-index 0000000..7b4aead
+index 0000000..7e0aa60
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/shell.cpp
-@@ -0,0 +1,2443 @@
+@@ -0,0 +1,2469 @@
 +#include "tilegram/shell.h"
 +#include "tilegram/theme_transition.h"
 +
@@ -18665,6 +18762,23 @@ index 0000000..7b4aead
 +	QVariantList folderList() const { return folders; }
 +	QAbstractItemModel *chatModel() { return &chats; }
 +	QAbstractItemModel *trayModel() { return &tray; }
++	Q_INVOKABLE QAbstractItemModel *trayBlockModel(const QString &name) {
++		auto &result = blockModels[name];
++		if (!result) {
++			result = new Rows;
++			result->setParent(this);
++		}
++		return result;
++	}
++	Q_INVOKABLE int trayBlockSelectedIndex(const QString &name) {
++		const auto model = static_cast<Rows*>(trayBlockModel(name));
++		for (auto i = 0; i != model->rows.size(); ++i) {
++			if (model->rows[i].toMap().value(u"item"_s).toMap().value(u"selected"_s).toBool()) {
++				return i;
++			}
++		}
++		return -1;
++	}
 +	bool isFolderMode() const { return folderMode; }
 +	int selectionIndex() const { return selection; }
 +	int firstSlotIndex() const { return firstSlot; }
@@ -18806,10 +18920,7 @@ index 0000000..7b4aead
 +		Q_EMIT foldersChanged();
 +		return true;
 +	}
-+	void updateTray() {
-+		const auto key = folderMode ? u"folders"_s : u"chats"_s;
-+		const auto order = config.value(u"tray"_s).toMap().value(
-+			key).toStringList();
++	QVariantList trayItems(const QStringList &order, bool independent) const {
 +		auto next = QVariantList();
 +		for (const auto &kind : order) {
 +			if (kind.startsWith(u"widget:"_s)) {
@@ -18827,8 +18938,8 @@ index 0000000..7b4aead
 +			const auto isFolder = (kind == u"folders"_s);
 +			const auto &source = isFolder ? folders : chats.rows;
 +			// The extra folder list is independent of the chat window.
-+			const auto begin = (isFolder && !folderMode) ? 0 : firstVisible;
-+			const auto end = (isFolder && !folderMode) ? int(source.size()) : std::min(
++			const auto begin = independent || (isFolder && !folderMode) ? 0 : firstVisible;
++			const auto end = independent || (isFolder && !folderMode) ? int(source.size()) : std::min(
 +				int(source.size()),
 +				begin + std::min(visibleChats(), int(source.size()) - begin));
 +			for (auto i = begin; i < end; ++i) {
@@ -18848,12 +18959,23 @@ index 0000000..7b4aead
 +				});
 +			}
 +		}
-+		tray.replace(std::move(next));
++		return next;
++	}
++	void updateTray() {
++		const auto trayConfig = config.value(u"tray"_s).toMap();
++		const auto key = folderMode ? u"folders"_s : u"chats"_s;
++		tray.replace(trayItems(trayConfig.value(key).toStringList(), false));
++		const auto blocks = trayConfig.value(u"blocks"_s).toMap();
++		for (auto i = blocks.cbegin(); i != blocks.cend(); ++i) {
++			auto model = static_cast<Rows*>(trayBlockModel(i.key()));
++			model->replace(trayItems(i.value().toMap().value(u"items"_s).toStringList(), true));
++		}
 +	}
 +
 +	Shell *shell = nullptr;
 +	Rows chats;
 +	Rows tray;
++	QHash<QString, Rows*> blockModels;
 +	QVariantList baseChats;
 +	QVariantList baseFolders;
 +	QVariantList folders;
@@ -19867,8 +19989,9 @@ index 0000000..7b4aead
 +			continue;
 +		}
 +		changed = true;
-+		if (!model.folderMode && index >= model.firstVisible
-+			&& index - model.firstVisible < model.visibleChats()) {
++		if (!model.config.value(u"tray"_s).toMap().value(u"blocks"_s).toMap().isEmpty()
++			|| (!model.folderMode && index >= model.firstVisible
++				&& index - model.firstVisible < model.visibleChats())) {
 +			tray = true;
 +		}
 +	}

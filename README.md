@@ -217,6 +217,67 @@ islands, widgets, folders and the existing auto-hide modes; with `overlay`,
 resizing leaves the workspace geometry unchanged. Avatar-only themes keep
 their existing `[tray.tab]` and layout.
 
+#### Modular tray blocks
+
+The `modular-sidebar` theme demonstrates a horizontal folder selector, pinned
+chats, a scrollable chat list, status widgets and a horizontal row of controls.
+Select it from the theme menu or include `themes/modular-sidebar.toml`. A
+non-empty `[tray.layout]` enables blocks; empty lists retain the existing
+`tray.chats` and `tray.folders` layouts. Folder buttons select a folder without
+switching the tray to folders mode.
+
+```toml
+[tray.layout]
+start = ["folders", "pinned"]
+center = ["chats"]
+end = ["controls"]
+
+[tray.blocks.folders]
+items = ["folders"]
+orientation = "row"
+scroll = true
+
+[tray.blocks.pinned]
+items = ["pinned"]
+orientation = "column"
+title = "Pinned"
+
+[tray.blocks.chats]
+items = ["chats"]
+orientation = "column"
+stretch = true
+scroll = true
+
+[tray.blocks.controls]
+items = ["list", "theme", "settings", "mode"]
+orientation = "row"
+align = "center"
+```
+
+Each named block can contain `pinned`, `chats`, `folders`, `spacer`,
+`divider`, `gap`, `list`, `theme`, `settings`, `mode`, `desks`, and
+`widget:<name>`, in any order. The three layout arrays order blocks along
+the tray edge; each name may occur once. `row`, `column` and `grid` set the
+internal direction independently of the edge; `rows` or `columns` set the
+grid dimensions. Blocks inherit `[tray.style]`, and can override `padding`,
+`spacing`, `radius`, `fill`, `border`, `border_width`, `item_padding`,
+`item_radius`, `item_alignment`, `stretch_items`, `icon_size`, `font`,
+`font_size`, `name_font_size`, `name_max_width`, `name_weight`,
+`content_spacing`, `badge_radius`, `divider_width`, `indicator_width`,
+`indicator_length` and `spacer_size`. `avatar_size` controls avatars in the
+block. `margin` separates blocks, `background = false` hides its background,
+and `title` adds a heading. `width`, `height`, `min_width`, `max_width`,
+`min_height` and `max_height` control its geometry. `align` is `start`,
+`center` or `end` within the block.
+
+Use `stretch = true` on the block that should occupy spare space and
+`scroll = true` to scroll its overflow. A scrollable column has a preferred
+height of at most 400 pixels unless `max_height` is set; `stretch` lets it
+fill the available space. The keyboard catch zone remains a
+separate ten-item window; modular chat blocks show the full current folder.
+At the edge of a scrollable block, the wheel continues to move the catch zone.
+Block order is configured in TOML; drag reordering is not currently supported.
+
 A color can be taken from the current Telegram theme: `"tg:windowBg"`, with opacity `"tg:windowBg@0.8"`. Names come from Telegram's palette, for example `windowFg`, `windowSubTextFg`, `windowActiveTextFg`, `activeButtonBg`, `dialogsUnreadBg`. When the Telegram theme changes, the config is reread by itself. `chat.wallpaper = true` (the default) draws Telegram's chat wallpaper and theme in every panel, each with its own chat's theme; `false` fills with `chat.background`. An empty desk without chats is always transparent: the shell and `palette.canvas` show beneath it. A string is a path to your own picture (`"~/Pictures/wall.jpg"`, a relative path is relative to the file it's written in): it's stretched and cropped over the whole chat area, one for all panels, and `wallpaper_opacity` applies to it the same way.
 
 `chat.wallpaper_opacity` from 0 to 1 makes the active chat's wallpaper transparent: the shell shows through the chat, and with a transparent `palette.canvas`, the desktop. If the compositor blurs transparent windows, the background under the chats will be blurred.

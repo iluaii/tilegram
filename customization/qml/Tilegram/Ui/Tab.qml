@@ -21,8 +21,8 @@ Item {
         || (when === "in_catch" && chat.slot >= 0)
         || (when === "hint" && tilegram.hint && chat.slot >= 0)
     readonly property var colors: tilegram.config.palette
-    readonly property int avatarSize: tilegram.config.tray.avatar_size
-    readonly property var style: tilegram.config.tray.style
+    property int avatarSize: tilegram.config.tray.avatar_size
+    property var style: tilegram.config.tray.style
     readonly property string family: style.font !== "" ? style.font : Qt.application.font.family
     readonly property int fontSize: style.font_size
 
@@ -63,6 +63,8 @@ Item {
                     onLoaded: {
                         item.node = Qt.binding(() => modelData)
                         item.chat = Qt.binding(() => tab.chat)
+                        item.style = Qt.binding(() => tab.style)
+                        item.avatarSize = Qt.binding(() => tab.avatarSize)
                         item.fillName = Qt.binding(() => tab.fillName && kind === "name")
                     }
                 }
@@ -82,6 +84,8 @@ Item {
                     onLoaded: {
                         item.node = Qt.binding(() => modelData)
                         item.chat = Qt.binding(() => tab.chat)
+                        item.style = Qt.binding(() => tab.style)
+                        item.avatarSize = Qt.binding(() => tab.avatarSize)
                     }
                 }
             }
@@ -100,6 +104,8 @@ Item {
                 onLoaded: {
                     item.node = Qt.binding(() => tab.node.children[0])
                     item.chat = Qt.binding(() => tab.chat)
+                        item.style = Qt.binding(() => tab.style)
+                        item.avatarSize = Qt.binding(() => tab.avatarSize)
                 }
             }
             Repeater {
@@ -114,6 +120,8 @@ Item {
                     onLoaded: {
                         item.node = Qt.binding(() => modelData)
                         item.chat = Qt.binding(() => tab.chat)
+                        item.style = Qt.binding(() => tab.style)
+                        item.avatarSize = Qt.binding(() => tab.avatarSize)
                     }
                 }
             }

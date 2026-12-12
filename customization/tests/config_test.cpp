@@ -58,6 +58,26 @@ private Q_SLOTS:
 		QCOMPARE(move["button"].toInt(), int(Qt::LeftButton));
 	}
 
+	void modularTray() {
+		QTemporaryDir dir;
+		const auto user = Write(dir, "config.toml",
+			"[tray.layout]\nstart = [\"folders\"]\ncenter = [\"chats\"]\n"
+			"[tray.blocks.folders]\nitems = [\"folders\"]\norientation = \"row\"\n"
+			"[tray.blocks.chats]\nitems = [\"chats\", \"widget:clock\"]\n"
+			"stretch = true\nscroll = true\nfill = \"surface\"\n");
+		auto result = Tilegram::LoadConfig(Defaults(), user);
+		QVERIFY2(result.config, qPrintable(result.error));
+		const auto blocks = result.config->values["tray"].toMap()["blocks"].toMap();
+		QCOMPARE(blocks["chats"].toMap()["fill"].toString(), QString("#e6131519"));
+		Write(dir, "config.toml", "[tray.layout]\nstart = [\"missing\"]\n");
+		QVERIFY(!Tilegram::LoadConfig(Defaults(), user).config);
+		Write(dir, "config.toml", "[tray.layout]\nstart = [\"a\", \"a\"]\n"
+			"[tray.blocks.a]\nitems = [\"chats\"]\n");
+		QVERIFY(!Tilegram::LoadConfig(Defaults(), user).config);
+		Write(dir, "config.toml", "[tray.blocks.a]\nitems = [\"invalid\"]\n");
+		QVERIFY(!Tilegram::LoadConfig(Defaults(), user).config);
+	}
+
 	void tabBinds() {
 		// Desks are off by default: the binds come from this test's own config.
 		QTemporaryDir binds;

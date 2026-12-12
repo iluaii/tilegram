@@ -19,8 +19,8 @@ Item {
     readonly property var item: entry.item || ({})
     readonly property var config: tilegram.config
     readonly property var colors: config.palette
-    readonly property int avatarSize: config.tray.avatar_size
-    readonly property var style: config.tray.style
+    property int avatarSize: config.tray.avatar_size
+    property var style: config.tray.style
     readonly property string family: style.font !== "" ? style.font : Qt.application.font.family
     readonly property int fontSize: style.font_size
     readonly property bool clickable: kind !== "divider" && kind !== "spacer"
@@ -112,6 +112,8 @@ Item {
         id: chat
         Tab {
             node: cell.config.tray.tab
+            style: cell.style
+            avatarSize: cell.avatarSize
             chat: cell.item
             fillName: cell.sidebar
         }

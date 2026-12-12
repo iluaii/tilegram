@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Item {
     id: tray
+    objectName: "tray"
 
     property string edge: "top"
     // A shell may host the tray in a separate overlay while keeping its
@@ -12,6 +13,15 @@ Item {
     property bool overlayHosted: false
     readonly property var config: tilegram.config.tray
     readonly property var style: config.style
+    readonly property var blockOrder: {
+        const layout = config.layout || ({})
+        const start = layout.start || [], center = layout.center || [], end = layout.end || []
+        if (start.length + center.length + end.length === 0) return []
+        const names = start.concat([""], center, center.length ? [""] : [], end)
+        return names
+    }
+    readonly property bool modular: blockOrder.length > 0
+    readonly property bool blockStretches: blockOrder.some(name => name !== "" && !!config.blocks[name].stretch)
     readonly property bool vertical: edge === "left" || edge === "right"
     readonly property bool compact: config.compact
     readonly property bool sidebar: vertical && config.sidebar
@@ -32,15 +42,15 @@ Item {
     // Thickness across the edge. Items that need more room across the tray
     // make it thicker: they never spill out of it.
     readonly property int thickness: sidebar ? Math.max(80, resizeWidth >= 0 ? resizeWidth : style.size)
-        : Math.max(style.size, (vertical ? content.implicitWidth : content.implicitHeight) + 2 * inset)
+        : Math.max(style.size, (vertical ? (modular ? blocksLayout.implicitWidth : content.implicitWidth) : (modular ? blocksLayout.implicitHeight : content.implicitHeight)) + 2 * inset)
     property var islandRects: []
     readonly property int duration: tilegram.config.animation.duration_ms
     readonly property var bezier: tilegram.config.animation.bezier.concat([1, 1])
     readonly property real available: vertical ? layoutParent.height : layoutParent.width
     // The length the items need, with the padding and the gap around them.
     readonly property real wanted: (vertical
-        ? content.implicitHeight
-        : content.implicitWidth) + 2 * (padding + inset)
+        ? (modular ? blocksLayout.implicitHeight : content.implicitHeight)
+        : (modular ? blocksLayout.implicitWidth : content.implicitWidth)) + 2 * (padding + inset)
     readonly property real length: compact ? Math.min(available, wanted) : available
 
     width: vertical ? thickness : length
@@ -82,7 +92,7 @@ Item {
 
     // Backgrounds of the islands: one for each run of items between gaps.
     function placeIslands() {
-        if (!tray.islands) {
+        if (!tray.islands || tray.modular) {
             islandRects = []
             return
         }
@@ -181,6 +191,7 @@ Item {
         // The items. When they don't fit, they scroll inside the tray.
         Flickable {
             id: viewport
+            visible: !tray.modular
             anchors.fill: parent
             anchors.leftMargin: tray.vertical ? 0 : tray.padding
             anchors.rightMargin: tray.vertical ? 0 : tray.padding
@@ -225,7 +236,7 @@ Item {
                 onImplicitHeightChanged: Qt.callLater(tray.placeIslands)
 
                 Repeater {
-                    model: tilegram.trayModel
+                    model: tray.modular ? null : tilegram.trayModel
                     delegate: TrayCell {
                         vertical: tray.vertical
                         stretch: tray.sidebar || !tray.compact || tray.style.stretch_items
@@ -244,12 +255,52 @@ Item {
             }
         }
 
+        GridLayout {
+            id: blocksLayout
+            visible: tray.modular
+            anchors.fill: parent
+            anchors.margins: tray.padding
+            flow: tray.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+            columns: tray.vertical ? 1 : -1
+            rows: tray.vertical ? -1 : 1
+            rowSpacing: tray.style.spacing
+            columnSpacing: tray.style.spacing
+            Repeater {
+                model: tray.blockOrder
+                delegate: Loader {
+                    required property string modelData
+                    readonly property bool spacer: modelData === ""
+                    readonly property var opts: spacer ? ({}) : tray.config.blocks[modelData]
+                    sourceComponent: spacer ? null : blockComponent
+                    Layout.fillWidth: tray.vertical ? (spacer || opts.width === undefined) : (spacer ? !tray.blockStretches : !!opts.stretch)
+                    Layout.fillHeight: !tray.vertical ? (spacer || opts.height === undefined) : (spacer ? !tray.blockStretches : !!opts.stretch)
+                    Layout.minimumWidth: spacer ? 0 : (opts.min_width ?? ((opts.stretch && !tray.vertical) ? 0 : Math.min(implicitWidth, opts.max_width ?? Infinity)))
+                    Layout.minimumHeight: spacer ? 0 : (opts.min_height ?? ((opts.stretch && tray.vertical) ? 0 : Math.min(implicitHeight, opts.max_height ?? Infinity)))
+                    Layout.maximumWidth: spacer ? Infinity : (opts.max_width ?? Infinity)
+                    Layout.maximumHeight: spacer ? Infinity : (opts.max_height ?? Infinity)
+                    Layout.preferredWidth: spacer ? 0 : (opts.width ?? implicitWidth)
+                    Layout.preferredHeight: spacer ? 0 : (opts.height ?? implicitHeight)
+                    Layout.margins: spacer ? 0 : (opts.margin || 0)
+                    Component {
+                        id: blockComponent
+                        TrayBlock {
+                            blockName: modelData
+                            options: opts
+                            vertical: tray.vertical
+                            sidebar: tray.sidebar
+                        }
+                    }
+                }
+            }
+        }
+
         // The wheel scrolls the items that don't fit, then moves the catch
         // zone ($mod+1…0) along the list.
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.NoButton
             property real collected: 0
+            enabled: !tray.modular
             onWheel: wheel => {
                 const delta = wheel.angleDelta.y + wheel.angleDelta.x
                 const at = tray.vertical ? viewport.contentY : viewport.contentX

@@ -255,6 +255,14 @@ chats = [
 ]
 folders = ["folders", "gap", "widget:desktops", "widget:system", "gap", "list", "theme", "settings", "mode"]
 
+# Named blocks are optional. Empty layout keeps the legacy tray above.
+[tray.layout]
+start = []
+center = []
+end = []
+
+[tray.blocks]
+
 [tray.autohide]
 enabled = false
 mode = "overlay"
