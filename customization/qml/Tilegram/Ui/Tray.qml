@@ -14,6 +14,9 @@ Item {
     readonly property var style: config.style
     readonly property bool vertical: edge === "left" || edge === "right"
     readonly property bool compact: config.compact
+    readonly property bool sidebar: vertical && config.sidebar
+    property real resizeWidth: -1
+    readonly property bool resizing: resizeHandle.pressed
     // islands: groups of items between gap items get backgrounds of their
     // own, like fwm's tray; the tray itself stays transparent.
     readonly property bool islands: style.islands
@@ -28,8 +31,8 @@ Item {
     readonly property bool alignEnd: config.align === "end"
     // Thickness across the edge. Items that need more room across the tray
     // make it thicker: they never spill out of it.
-    readonly property int thickness: Math.max(style.size,
-        (vertical ? content.implicitWidth : content.implicitHeight) + 2 * inset)
+    readonly property int thickness: sidebar ? Math.max(80, resizeWidth >= 0 ? resizeWidth : style.size)
+        : Math.max(style.size, (vertical ? content.implicitWidth : content.implicitHeight) + 2 * inset)
     property var islandRects: []
     readonly property int duration: tilegram.config.animation.duration_ms
     readonly property var bezier: tilegram.config.animation.bezier.concat([1, 1])
@@ -198,7 +201,7 @@ Item {
                 objectName: "trayContent"
                 // Along the tray the items fill it; across it they keep
                 // their size and sit centered.
-                width: tray.vertical ? Math.max(implicitWidth, viewport.width) : implicitWidth
+                width: tray.vertical ? (tray.sidebar ? viewport.width : Math.max(implicitWidth, viewport.width)) : implicitWidth
                 height: tray.vertical ? implicitHeight : Math.max(implicitHeight, viewport.height)
                 x: tray.vertical ? Math.round((viewport.width - width) / 2)
                     : width >= viewport.width ? 0
@@ -225,7 +228,9 @@ Item {
                     model: tilegram.trayModel
                     delegate: TrayCell {
                         vertical: tray.vertical
-                        stretch: !tray.compact || tray.style.stretch_items
+                        stretch: tray.sidebar || !tray.compact || tray.style.stretch_items
+                        sidebar: tray.sidebar
+                        Layout.minimumWidth: tray.sidebar ? 0 : implicitWidth
                         Layout.columnSpan: tray.vertical && kind === "gap" ? tray.config.lanes : 1
                         Layout.rowSpan: !tray.vertical && kind === "gap" ? tray.config.lanes : 1
                         gapSize: Math.max(0, tray.islandGap + 2 * tray.padding - 2 * tray.style.spacing)
@@ -287,4 +292,33 @@ Item {
             font.pixelSize: tray.style.font_size - 1
         }
     }
+    MouseArea {
+        id: resizeHandle
+        objectName: "trayResizeHandle"
+        enabled: tray.sidebar && tray.config.resizable
+        visible: enabled
+        z: 10
+        x: tray.edge === "right" ? 0 : tray.width - width
+        width: 7
+        height: parent.height
+        cursorShape: Qt.SizeHorCursor
+        property real startX: 0
+        property real startWidth: 0
+        onPressed: mouse => {
+            startX = mapToGlobal(mouse.x, mouse.y).x
+            startWidth = tray.thickness
+        }
+        onPositionChanged: mouse => {
+            if (!pressed) return
+            const delta = mapToGlobal(mouse.x, mouse.y).x - startX
+            tray.resizeWidth = Math.round(Math.max(80, Math.min(400,
+                Math.min(tray.layoutParent.width, startWidth + (tray.edge === "left" ? delta : -delta)))))
+        }
+        onReleased: {
+            if (tray.resizeWidth >= 0) tilegram.saveTrayWidth(tray.resizeWidth)
+            tray.resizeWidth = -1
+        }
+        onCanceled: tray.resizeWidth = -1
+    }
+
 }

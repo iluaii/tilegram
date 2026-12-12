@@ -188,6 +188,20 @@ The `tray_toggle` command toggles it manually and can be bound in `[binds]`.
 These settings reload with the rest of the config. Custom shells keep their own
 layout and can implement their own handling of the `trayAction` signal.
 
+For a full-width chat sidebar, select the `wide-sidebar` theme in the theme
+menu or include its TOML file from your config using an absolute path or a path
+relative to that config file. It uses the same
+`[tray.tab]` tree as other trays, with an avatar, a flexible name and an unread
+badge. Set `[tray] sidebar = true` on the left or right edge to use full-width
+rows, and `[tray.style] size` for the sidebar width. Enable `[tray] resizable`
+to drag its inner edge; the chosen width is saved in `settings.toml`. The
+`name_max_width` (0 means no limit), `name_font_size` (0 inherits),
+`name_weight` (100–900) and `content_spacing` keys in `[tray.style]` control
+the name and row. Names elide when space runs out. The sidebar works with
+islands, widgets, folders and the existing auto-hide modes; with `overlay`,
+resizing leaves the workspace geometry unchanged. Avatar-only themes keep
+their existing `[tray.tab]` and layout.
+
 A color can be taken from the current Telegram theme: `"tg:windowBg"`, with opacity `"tg:windowBg@0.8"`. Names come from Telegram's palette, for example `windowFg`, `windowSubTextFg`, `windowActiveTextFg`, `activeButtonBg`, `dialogsUnreadBg`. When the Telegram theme changes, the config is reread by itself. `chat.wallpaper = true` (the default) draws Telegram's chat wallpaper and theme in every panel, each with its own chat's theme; `false` fills with `chat.background`. An empty desk without chats is always transparent: the shell and `palette.canvas` show beneath it. A string is a path to your own picture (`"~/Pictures/wall.jpg"`, a relative path is relative to the file it's written in): it's stretched and cropped over the whole chat area, one for all panels, and `wallpaper_opacity` applies to it the same way.
 
 `chat.wallpaper_opacity` from 0 to 1 makes the active chat's wallpaper transparent: the shell shows through the chat, and with a transparent `palette.canvas`, the desktop. If the compositor blurs transparent windows, the background under the chats will be blurred.

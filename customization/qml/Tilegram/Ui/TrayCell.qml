@@ -6,10 +6,12 @@ import QtQuick.Layouts
 
 Item {
     id: cell
+    objectName: "trayCell"
 
     required property var entry
     property bool vertical: false
     property bool stretch: false
+    property bool sidebar: false
     // Width of a gap item: the space between two islands.
     property int gapSize: 12
 
@@ -89,7 +91,10 @@ Item {
     Loader {
         id: body
         readonly property string alignment: cell.style.item_alignment
-        x: cell.vertical && alignment === "start" ? cell.style.item_padding
+        width: cell.sidebar && (cell.kind === "chat" || cell.kind === "folder")
+            ? Math.max(0, cell.width - 2 * cell.style.item_padding) : implicitWidth
+        x: cell.sidebar && (cell.kind === "chat" || cell.kind === "folder") ? cell.style.item_padding
+            : cell.vertical && alignment === "start" ? cell.style.item_padding
             : cell.vertical && alignment === "end" ? parent.width - width - cell.style.item_padding
             : Math.round((parent.width - width) / 2)
         y: !cell.vertical && alignment === "start" ? cell.style.item_padding
@@ -108,12 +113,13 @@ Item {
         Tab {
             node: cell.config.tray.tab
             chat: cell.item
+            fillName: cell.sidebar
         }
     }
 
     Component {
         id: folder
-        Row {
+        RowLayout {
             spacing: cell.style.item_padding
             Text {
                 visible: cell.item.slot >= 0
@@ -121,9 +127,12 @@ Item {
                 color: cell.colors.accent
                 font.family: cell.family
                 font.pixelSize: cell.fontSize - 2
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignVCenter
             }
             Text {
+                Layout.fillWidth: cell.sidebar
+                Layout.minimumWidth: 0
+                elide: Text.ElideRight
                 textFormat: Text.PlainText
                 text: cell.item.name
                 color: cell.colors.text

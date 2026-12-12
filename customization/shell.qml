@@ -15,7 +15,7 @@ Item {
     readonly property string edge: config.tray.edge
     readonly property var autohide: config.tray.autohide
     property bool revealed: false
-    readonly property bool held: trigger.hovered
+    readonly property bool held: tray.resizing || trigger.hovered
         || (autohide.keep_open_on_hover && trayHover.hovered)
         || (autohide.keep_open_on_drawer && Drawers.name !== "")
     property real revealProgress: !autohide.enabled || revealed ? 1 : 0

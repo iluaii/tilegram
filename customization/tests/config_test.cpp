@@ -154,6 +154,23 @@ private Q_SLOTS:
 		}
 	}
 
+	void traySidebar() {
+		QTemporaryDir dir;
+		const auto user = Write(dir, "config.toml", "[tray]\nsidebar = true\nresizable = true\n"
+			"[tray.style]\nsize = 240\nname_max_width = 0\nname_font_size = 15\nname_weight = 600\ncontent_spacing = 8\n");
+		auto result = Tilegram::LoadConfig(Defaults(), user);
+		QVERIFY2(result.config, qPrintable(result.error));
+		const auto tray = result.config->values["tray"].toMap();
+		QVERIFY(tray["sidebar"].toBool());
+		QVERIFY(tray["resizable"].toBool());
+		QCOMPARE(tray["style"].toMap()["name_weight"].toInt(), 600);
+		for (const auto &bad : { QByteArray("name_max_width = -1"), QByteArray("name_weight = 99"),
+				QByteArray("name_font_size = -1"), QByteArray("content_spacing = 65") }) {
+			const auto path = Write(dir, "config.toml", QByteArray("[tray.style]\n") + bad + "\n");
+			QVERIFY2(!Tilegram::LoadConfig(Defaults(), path).config, bad.constData());
+		}
+	}
+
 	void trayAutohide() {
 		QTemporaryDir dir;
 		auto result = Tilegram::LoadConfig(Defaults(), QString());

@@ -12102,10 +12102,10 @@ index 3485bb06ca..558ccdbcf6 100644
  		.targetSection = NotificationsId(),
 diff --git a/Telegram/SourceFiles/tilegram/config.cpp b/Telegram/SourceFiles/tilegram/config.cpp
 new file mode 100644
-index 0000000..cec1ac6
+index 0000000..e809fe6
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/config.cpp
-@@ -0,0 +1,1798 @@
+@@ -0,0 +1,1807 @@
 +#include "tilegram/config.h"
 +
 +#include <QtCore/QDir>
@@ -12998,6 +12998,8 @@ index 0000000..cec1ac6
 +			u"edge"_s,
 +			u"avatar_size"_s,
 +			u"compact"_s,
++			u"sidebar"_s,
++			u"resizable"_s,
 +			u"visible_chats"_s,
 +			u"lanes"_s,
 +			u"align"_s,
@@ -13020,6 +13022,8 @@ index 0000000..cec1ac6
 +		});
 +		integer(tray, path, u"avatar_size"_s, 16, 96);
 +		boolean(tray, path, u"compact"_s);
++		boolean(tray, path, u"sidebar"_s);
++		boolean(tray, path, u"resizable"_s);
 +		// Items shown at once, independent of the ten keyboard slots.
 +		integer(tray, path, u"visible_chats"_s, 1, std::numeric_limits<int>::max());
 +		integer(tray, path, u"lanes"_s, 1, 32);
@@ -13058,11 +13062,16 @@ index 0000000..cec1ac6
 +			u"indicator_width"_s, u"indicator_length"_s, u"spacer_size"_s,
 +			u"size"_s,
 +			u"item_radius"_s,
++			u"name_max_width"_s, u"name_font_size"_s, u"name_weight"_s, u"content_spacing"_s,
 +			u"badge_radius"_s,
 +			u"font"_s,
 +			u"font_size"_s,
 +			u"islands"_s,
 +		});
++		integer(style, stylePath, u"name_max_width"_s, 0, 1000);
++		integer(style, stylePath, u"name_font_size"_s, 0, 100);
++		integer(style, stylePath, u"name_weight"_s, 100, 900);
++		integer(style, stylePath, u"content_spacing"_s, 0, 64);
 +		boolean(style, stylePath, u"islands"_s);
 +		boolean(style, stylePath, u"stretch_items"_s);
 +		choice(style, stylePath, u"item_alignment"_s, { u"start"_s, u"center"_s, u"end"_s });
@@ -18507,10 +18516,10 @@ index 0000000000..36b005a6ce
 +} // namespace Settings
 diff --git a/Telegram/SourceFiles/tilegram/shell.cpp b/Telegram/SourceFiles/tilegram/shell.cpp
 new file mode 100644
-index 0000000..ee22e79
+index 0000000..f49966a
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/shell.cpp
-@@ -0,0 +1,2437 @@
+@@ -0,0 +1,2440 @@
 +#include "tilegram/shell.h"
 +#include "tilegram/theme_transition.h"
 +
@@ -18678,6 +18687,9 @@ index 0000000..ee22e79
 +
 +	Q_INVOKABLE void dispatch(const QString &command) {
 +		shell->dispatch(command);
++	}
++	Q_INVOKABLE void saveTrayWidth(int width) {
++		shell->setSetting(u"tray.style.size"_s, std::clamp(width, 80, 400));
 +	}
 +	Q_INVOKABLE void openChat(const QString &id) {
 +		dispatch(u"open "_s + id);

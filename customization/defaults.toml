@@ -227,6 +227,10 @@ edge = "top"
 avatar_size = 22
 # true — the tray is as long as its contents and sits on the edge per align.
 compact = true
+# Full-width rows on left or right edges; configure their content in [tray.tab].
+sidebar = false
+# Allow resizing the sidebar by dragging its inner edge.
+resizable = false
 # start, center or end: where the tray sits along its edge and where its
 # items sit when the tray is longer than them (compact = false).
 align = "center"
@@ -289,6 +293,12 @@ spacer_size = 12
 size = 44
 # true — each run of items between gap items is a separate island.
 islands = true
+# Name typography and row spacing in [tray.tab]. Zero max width is unlimited;
+# zero font size inherits the tray font size.
+name_max_width = 160
+name_font_size = 0
+name_weight = 400
+content_spacing = 3
 # Hover and selection under tray items.
 item_radius = 8
 # Unread counts and slot digits; half their height or more makes a pill.
