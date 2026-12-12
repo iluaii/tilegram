@@ -12102,10 +12102,10 @@ index 3485bb06ca..558ccdbcf6 100644
  		.targetSection = NotificationsId(),
 diff --git a/Telegram/SourceFiles/tilegram/config.cpp b/Telegram/SourceFiles/tilegram/config.cpp
 new file mode 100644
-index 0000000000..0b4dab47ef
+index 0000000..cec1ac6
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/config.cpp
-@@ -0,0 +1,1766 @@
+@@ -0,0 +1,1798 @@
 +#include "tilegram/config.h"
 +
 +#include <QtCore/QDir>
@@ -12119,6 +12119,7 @@ index 0000000000..0b4dab47ef
 +#include <toml++/toml.hpp>
 +
 +#include <algorithm>
++#include <limits>
 +
 +namespace Tilegram {
 +namespace {
@@ -12998,10 +12999,12 @@ index 0000000000..0b4dab47ef
 +			u"avatar_size"_s,
 +			u"compact"_s,
 +			u"visible_chats"_s,
++			u"lanes"_s,
 +			u"align"_s,
 +			u"chats"_s,
 +			u"folders"_s,
 +			u"style"_s,
++			u"autohide"_s,
 +			u"tab"_s,
 +		});
 +		choice(tray, path, u"edge"_s, {
@@ -13018,9 +13021,27 @@ index 0000000000..0b4dab47ef
 +		integer(tray, path, u"avatar_size"_s, 16, 96);
 +		boolean(tray, path, u"compact"_s);
 +		// Items shown at once, independent of the ten keyboard slots.
-+		integer(tray, path, u"visible_chats"_s, kSlots, kVisibleChatsMax);
++		integer(tray, path, u"visible_chats"_s, 1, std::numeric_limits<int>::max());
++		integer(tray, path, u"lanes"_s, 1, 32);
 +		order(tray, u"chats"_s, { u"pinned"_s, u"chats"_s });
 +		order(tray, u"folders"_s, { u"folders"_s });
++
++		const auto hidePath = u"tray.autohide"_s;
++		const auto hide = table(tray, path, u"autohide"_s);
++		known(hide, hidePath, { u"enabled"_s, u"mode"_s, u"trigger_size"_s,
++			u"reveal_delay_ms"_s, u"hide_delay_ms"_s, u"animation"_s,
++			u"duration_ms"_s, u"keep_open_on_hover"_s,
++			u"keep_open_on_drawer"_s, u"reveal_on_navigation"_s });
++		for (const auto &key : { u"enabled"_s, u"keep_open_on_hover"_s,
++			u"keep_open_on_drawer"_s, u"reveal_on_navigation"_s }) {
++			boolean(hide, hidePath, key);
++		}
++		choice(hide, hidePath, u"mode"_s, { u"overlay"_s, u"reserve"_s });
++		choice(hide, hidePath, u"animation"_s, { u"slide"_s, u"none"_s });
++		integer(hide, hidePath, u"trigger_size"_s, 1, 100);
++		integer(hide, hidePath, u"reveal_delay_ms"_s, 0, 5000);
++		integer(hide, hidePath, u"hide_delay_ms"_s, 0, 10000);
++		integer(hide, hidePath, u"duration_ms"_s, 0, 5000);
 +
 +		const auto stylePath = u"tray.style"_s;
 +		auto style = table(tray, path, u"style"_s);
@@ -13032,6 +13053,9 @@ index 0000000000..0b4dab47ef
 +			u"spacing"_s,
 +			u"padding"_s,
 +			u"island_gap"_s,
++			u"inset"_s, u"item_padding"_s, u"item_alignment"_s,
++			u"stretch_items"_s, u"icon_size"_s, u"divider_width"_s,
++			u"indicator_width"_s, u"indicator_length"_s, u"spacer_size"_s,
 +			u"size"_s,
 +			u"item_radius"_s,
 +			u"badge_radius"_s,
@@ -13040,6 +13064,13 @@ index 0000000000..0b4dab47ef
 +			u"islands"_s,
 +		});
 +		boolean(style, stylePath, u"islands"_s);
++		boolean(style, stylePath, u"stretch_items"_s);
++		choice(style, stylePath, u"item_alignment"_s, { u"start"_s, u"center"_s, u"end"_s });
++		for (const auto &key : { u"inset"_s, u"item_padding"_s, u"icon_size"_s,
++			u"divider_width"_s, u"indicator_width"_s, u"indicator_length"_s,
++			u"spacer_size"_s }) {
++			integer(style, stylePath, key, 0, 400);
++		}
 +		style.insert(u"fill"_s, color(style, stylePath, u"fill"_s));
 +		style.insert(u"border"_s, color(style, stylePath, u"border"_s));
 +		integer(style, stylePath, u"border_width"_s, 0, 8);
@@ -13769,6 +13800,7 @@ index 0000000000..0b4dab47ef
 +	static const auto plain = QStringList{
 +		u"close"_s,
 +		u"tray_mode"_s,
++		u"tray_toggle"_s,
 +		u"tray_next"_s,
 +		u"tray_prev"_s,
 +		u"settings"_s,
@@ -18475,10 +18507,10 @@ index 0000000000..36b005a6ce
 +} // namespace Settings
 diff --git a/Telegram/SourceFiles/tilegram/shell.cpp b/Telegram/SourceFiles/tilegram/shell.cpp
 new file mode 100644
-index 0000000000..9534ee7fd9
+index 0000000..ee22e79
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/shell.cpp
-@@ -0,0 +1,2419 @@
+@@ -0,0 +1,2437 @@
 +#include "tilegram/shell.h"
 +#include "tilegram/theme_transition.h"
 +
@@ -18720,18 +18752,14 @@ index 0000000000..9534ee7fd9
 +		}
 +	}
 +
++	// Keyboard slots remain a separate ten-item window over the list.
 +	int slotOf(int index) const {
 +		const auto slot = index - firstSlot;
 +		return (slot >= 0 && slot < kSlots) ? (slot + 1) % kSlots : -1;
 +	}
-+	// Chats or folders shown at once: [tray] visible_chats, ten unless changed.
 +	int visibleChats() const {
-+		return std::clamp(
-+			config.value(u"tray"_s).toMap().value(
-+				u"visible_chats"_s,
-+				kSlots).toInt(),
-+			int(kSlots),
-+			int(kVisibleChatsMax));
++		return std::max(1, config.value(u"tray"_s).toMap().value(
++			u"visible_chats"_s, kSlots).toInt());
 +	}
 +	QVariantMap chatRow(int index) const {
 +		auto row = baseChats.value(index).toMap();
@@ -18779,13 +18807,18 @@ index 0000000000..9534ee7fd9
 +			}
 +			const auto end = std::min(
 +				int(source.size()),
-+				firstSlot + visibleChats());
-+			for (auto i = firstSlot; i < end; ++i) {
-+				const auto row = source.at(i).toMap();
++				firstVisible + std::min(visibleChats(), int(source.size()) - firstVisible));
++			for (auto i = firstVisible; i < end; ++i) {
++				auto row = source.at(i).toMap();
 +				const auto pinned = row.value(u"pinned"_s).toBool();
 +				if (!folderMode && pinned != (kind == u"pinned")) {
 +					continue;
 +				}
++				// The place of the chat in the shown window: the arrows
++				// in the tray mark its ends.
++				row.insert(u"window_index"_s, i - firstVisible);
++				row.insert(u"has_before"_s, i == firstVisible && firstVisible > 0);
++				row.insert(u"has_after"_s, i == end - 1 && end < source.size());
 +				next.push_back(QVariantMap{
 +					{ u"kind"_s, folderMode ? u"folder"_s : u"chat"_s },
 +					{ u"item"_s, row },
@@ -18806,6 +18839,7 @@ index 0000000000..9534ee7fd9
 +	// Whether the selection ring shows: after $mod+comma/period, for a while.
 +	bool selecting = false;
 +	int firstSlot = 0;
++	int firstVisible = 0;
 +	QVariantMap config;
 +	QVariantList binds;
 +	QVariantList tiles;
@@ -18860,6 +18894,7 @@ index 0000000000..9534ee7fd9
 +	void toast(const QVariantMap &toast);
 +	// Open or close a widget drawer: the drawer <name> command.
 +	void drawerRequested(const QString &name);
++	void trayAction(const QString &name);
 +	void toastsDismissed(const QString &chat);
 +	void shellCommand(const QString &name, const QStringList &args);
 +
@@ -19809,7 +19844,8 @@ index 0000000000..9534ee7fd9
 +			continue;
 +		}
 +		changed = true;
-+		if (!model.folderMode && model.slotOf(index) >= 0) {
++		if (!model.folderMode && index >= model.firstVisible
++			&& index - model.firstVisible < model.visibleChats()) {
 +			tray = true;
 +		}
 +	}
@@ -20038,18 +20074,23 @@ index 0000000000..9534ee7fd9
 +		? model.baseFolders.size()
 +		: model.baseChats.size());
 +	selection = std::clamp(selection, 0, std::max(0, count - 1));
-+	firstSlot = std::clamp(
-+		firstSlot,
-+		std::max(0, selection - kSlots + 1),
-+		selection);
 +	const auto modeChanged = (model.folderMode != folderMode);
-+	if (!modeChanged
-+		&& model.selection == selection
-+		&& model.firstSlot == firstSlot) {
++	firstSlot = std::clamp(firstSlot,
++		std::max(0, selection - kSlots + 1), selection);
++	const auto visible = std::min(count, model.visibleChats());
++	const auto oldVisible = model.firstVisible;
++	if (modeChanged) model.firstVisible = 0;
++	model.firstVisible = std::clamp(model.firstVisible, 0, std::max(0, count - visible));
++	if (visible > 0) {
++		model.firstVisible = std::clamp(model.firstVisible,
++			std::max(0, selection - visible + 1), selection);
++	}
++	if (!modeChanged && model.selection == selection
++		&& model.firstSlot == firstSlot && oldVisible == model.firstVisible) {
 +		return;
 +	}
 +	auto touched = std::vector<int>{ model.selection, selection };
-+	for (auto i = 0; i != model.visibleChats(); ++i) {
++	for (auto i = 0; i != kSlots; ++i) {
 +		touched.push_back(model.firstSlot + i);
 +		touched.push_back(firstSlot + i);
 +	}
@@ -20115,7 +20156,13 @@ index 0000000000..9534ee7fd9
 +	auto &model = _state->model;
 +	const auto &name = parts.front();
 +	const auto args = parts.mid(1);
-+	if (name == u"tray_mode") {
++	if (name == u"tray_toggle" || name == u"tray_mode" || name == u"tray_next"
++		|| name == u"tray_prev" || name == u"tray_scroll" || name == u"tray_slot") {
++		Q_EMIT model.trayAction(name);
++	}
++	if (name == u"tray_toggle") {
++		return;
++	} else if (name == u"tray_mode") {
 +		applyTray(!model.folderMode, 0, 0);
 +	} else if (name == u"tray_next" || name == u"tray_prev") {
 +		const auto step = (name == u"tray_next") ? 1 : -1;
@@ -20133,11 +20180,13 @@ index 0000000000..9534ee7fd9
 +		const auto first = std::clamp(
 +			model.firstSlot + step,
 +			0,
-+			std::max(0, count - model.visibleChats()));
++			std::max(0, count - kSlots));
 +		const auto selection = std::clamp(
 +			model.selection,
 +			first,
 +			first + kSlots - 1);
++		model.firstVisible = std::clamp(model.firstVisible + (first - model.firstSlot),
++			0, std::max(0, count - model.visibleChats()));
 +		applyTray(model.folderMode, selection, first);
 +	} else if (name == u"tray_slot") {
 +		activate(
@@ -20321,6 +20370,7 @@ index 0000000000..9534ee7fd9
 +				break;
 +			}
 +		}
++		applyTray(model.folderMode, model.selection, model.firstSlot);
 +		model.updateTray();
 +		Q_EMIT model.configChanged();
 +	}

@@ -188,6 +188,79 @@ private Q_SLOTS:
 		QVERIFY(!api->property("folderMode").toBool());
 	}
 
+	void trayAutohide() {
+		for (const auto &edge : { QByteArray("top"), QByteArray("bottom"), QByteArray("left"), QByteArray("right") }) {
+			for (const auto &mode : { QByteArray("overlay"), QByteArray("reserve") }) {
+				QTemporaryDir config;
+				QFile file(QDir(config.path()).filePath("config.toml"));
+				QVERIFY(file.open(QIODevice::WriteOnly));
+				file.write("[tray]\nedge = \"" + edge + "\"\ncompact = true\nlanes = 2\n"
+					"[tray.autohide]\nenabled = true\nmode = \"" + mode + "\"\n"
+					"animation = \"none\"\nhide_delay_ms = 10000\n[background]\nwidgets = []\n");
+				file.close();
+				Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+				shell.resize(800, 500);
+				shell.show();
+				QSignalSpy configured(&shell, &Tilegram::Shell::configChanged);
+				QTRY_VERIFY(shell.ready());
+				const auto view = shell.findChild<QQuickWidget*>();
+				QVERIFY(view);
+				QTRY_VERIFY(view->rootObject());
+				const auto root = view->rootObject();
+				const auto area = root->findChild<QQuickItem*>("shellWorkspace");
+				const auto layer = root->findChild<QQuickItem*>("autohideTrayLayer");
+				const auto trigger = root->findChild<QQuickItem*>("autohideTrigger");
+				QVERIFY(area && layer && trigger);
+				QVERIFY(trigger->isVisible());
+				QVERIFY(!root->property("revealed").toBool());
+				const auto before = area->boundingRect();
+				if (mode == "overlay") QCOMPARE(before, QRectF(0, 0, 800, 500));
+				shell.dispatch("tray_toggle");
+				QTRY_VERIFY(root->property("revealed").toBool());
+				QTRY_VERIFY(layer->isVisible());
+				QCOMPARE(area->boundingRect(), before);
+				shell.dispatch("tray_toggle");
+				QTRY_VERIFY(!root->property("revealed").toBool());
+				shell.dispatch("tray_next");
+				QTRY_VERIFY(root->property("revealed").toBool());
+				QCOMPARE(area->boundingRect(), before);
+				if (edge == "top" && mode == "overlay") {
+					shell.dispatch("tray_toggle");
+					QVERIFY(!root->property("revealed").toBool());
+					QQuickWidget *overlay = nullptr;
+					for (const auto widget : shell.findChildren<QQuickWidget*>()) {
+						if (widget->testAttribute(Qt::WA_AlwaysStackOnTop)) overlay = widget;
+					}
+					QVERIFY(overlay);
+					QTest::mouseMove(overlay, QPoint(400, 1));
+					QTRY_VERIFY_WITH_TIMEOUT(root->property("revealed").toBool(), 2000);
+					QTest::mouseMove(overlay, QPoint(400, 250));
+					QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+					file.write("[tray.autohide]\nenabled = false\n[background]\nwidgets = []\n");
+					file.close();
+					shell.reload();
+					QTRY_VERIFY(!trigger->isVisible());
+					QVERIFY(area->height() < 500);
+					QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+					file.write("[tray.autohide]\nenabled = true\nanimation = \"none\"\nhide_delay_ms = 40\n[background]\nwidgets = []\n");
+					file.close();
+					shell.reload();
+					QTRY_VERIFY(trigger->isVisible());
+					QCOMPARE(area->height(), 500.0);
+					shell.dispatch("tray_toggle");
+					QTRY_VERIFY(root->property("revealed").toBool());
+					QTRY_VERIFY_WITH_TIMEOUT(!root->property("revealed").toBool(), 1000);
+					shell.dispatch("drawer clock");
+					QTRY_VERIFY(root->property("revealed").toBool());
+					QTest::qWait(100);
+					QVERIFY(root->property("revealed").toBool());
+					shell.dispatch("drawer clock");
+					QTRY_VERIFY_WITH_TIMEOUT(!root->property("revealed").toBool(), 1000);
+				}
+			}
+		}
+	}
+
 	// [tray] visible_chats: more items than the ten keyboard slots.
 	void trayVisibleChats() {
 		QTemporaryDir config;
@@ -251,13 +324,20 @@ private Q_SLOTS:
 		QSignalSpy commands(&shell, &Tilegram::Shell::command);
 		shell.dispatch("tray_slot 1");
 		QCOMPARE(commands.size(), 1);
-		QCOMPARE(commands[0][1].toStringList(), (QStringList{ "25", "toggle" }));
+		QCOMPARE(commands[0][1].toStringList(), (QStringList{ "31", "toggle" }));
 
 		// Hot reload: the shown window follows visible_chats at once.
 		QVERIFY(write("[tray]\nvisible_chats = 12\n[background]\nwidgets = []\n"));
 		shell.reload();
 		QCOMPARE(chatItems().size(), 12);
 		QVERIFY(tray->rowCount() > 0);
+		for (const auto size : { 8, 10, 16, 24, 32, 80 }) {
+			QVERIFY(write(QByteArray("[tray]\nvisible_chats = ")
+				+ QByteArray::number(size) + "\n[background]\nwidgets = []\n"));
+			shell.reload();
+			QCOMPARE(chatItems().size(), std::min(size, 40));
+			QVERIFY(api->property("firstSlot").toInt() <= 30);
+		}
 	}
 
 	// The tray's items stay inside it in every orientation, and an item
@@ -339,6 +419,29 @@ private Q_SLOTS:
 				QVERIFY(qAbs(y - previousEnd - 8) <= 0.5);
 			}
 			previousEnd = y + rect.value("h").toReal();
+		}
+
+		// Multiple lanes stay inside their content for every edge and after resize.
+		for (const auto edge : { "left", "right", "top", "bottom" }) {
+			put("config.toml", QByteArray("[tray]\nedge = \"") + edge
+				+ "\"\nvisible_chats = 16\nlanes = 3\n"
+				  "[background]\nwidgets = []\n");
+			shell.reload();
+			shell.resize(350, 240);
+			QTRY_COMPARE(tray->property("edge").toString(), QString::fromLatin1(edge));
+			const auto content = tray->findChild<QQuickItem*>("trayContent");
+			QVERIFY(content);
+			QTRY_VERIFY(content->width() > 0 && content->height() > 0);
+			QTest::qWait(50);
+			auto count = 0;
+			for (const auto cell : content->childItems()) {
+				if (cell->property("kind").toString() != "chat") continue;
+				++count;
+				QVERIFY(cell->x() >= 0 && cell->y() >= 0);
+				QVERIFY(cell->x() + cell->width() <= content->width() + 0.5);
+				QVERIFY(cell->y() + cell->height() <= content->height() + 0.5);
+			}
+			QCOMPARE(count, 16);
 		}
 	}
 

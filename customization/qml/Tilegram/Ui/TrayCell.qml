@@ -28,29 +28,26 @@ Item {
     // A chat open as a panel on the current desk.
     readonly property bool open: kind === "chat"
         && tilegram.tiles.some(tile => String(tile.id) === String(item.id))
-    // The catch zone ($mod+1…0) is a window over the list: arrows show
-    // there are chats before or after it (the wheel moves it).
-    readonly property int total: tilegram.folderMode ? tilegram.folders.length : tilegram.chats.length
-    readonly property bool before: (kind === "chat" || kind === "folder")
-        && item.slot === 1 && tilegram.firstSlot > 0
-    readonly property bool after: (kind === "chat" || kind === "folder")
-        && item.slot === 0 && tilegram.firstSlot + 10 < total
+    // The arrows mark the ends of the displayed window, independently of slots.
+    readonly property bool before: !!item.has_before
+    readonly property bool after: !!item.has_after
     // Desk numbers show only when more than the first desk is occupied.
     readonly property bool deskless: kind === "desks"
         && tilegram.desks.length <= 1
         && (tilegram.desks.length === 0 || tilegram.desks[0].number === 1)
     readonly property bool line: kind === "divider"
 
-    implicitWidth: line ? (vertical ? avatarSize : 1)
-        : kind === "spacer" ? 12
+    implicitWidth: line ? (vertical ? avatarSize : style.divider_width)
+        : kind === "spacer" ? style.spacer_size
         : kind === "gap" ? (vertical ? 1 : gapSize)
-        : body.implicitWidth + 8
-    implicitHeight: line ? (vertical ? 1 : avatarSize)
-        : kind === "spacer" ? 12
+        : body.implicitWidth + 2 * style.item_padding
+    implicitHeight: line ? (vertical ? style.divider_width : avatarSize)
+        : kind === "spacer" ? style.spacer_size
         : kind === "gap" ? (vertical ? gapSize : 1)
-        : body.implicitHeight + 8
+        : body.implicitHeight + 2 * style.item_padding
     // In a tray that spans its whole edge, items fill it across.
     Layout.fillWidth: vertical && stretch && !line
+    Layout.fillHeight: !vertical && style.stretch_items && !line
     Layout.alignment: Qt.AlignCenter
     visible: !deskless
 
@@ -91,9 +88,13 @@ Item {
 
     Loader {
         id: body
-        readonly property bool start: cell.vertical && cell.stretch && cell.kind !== "mode"
-        x: start ? 4 : Math.round((parent.width - width) / 2)
-        y: Math.round((parent.height - height) / 2)
+        readonly property string alignment: cell.style.item_alignment
+        x: cell.vertical && alignment === "start" ? cell.style.item_padding
+            : cell.vertical && alignment === "end" ? parent.width - width - cell.style.item_padding
+            : Math.round((parent.width - width) / 2)
+        y: !cell.vertical && alignment === "start" ? cell.style.item_padding
+            : !cell.vertical && alignment === "end" ? parent.height - height - cell.style.item_padding
+            : Math.round((parent.height - height) / 2)
         sourceComponent: cell.kind === "chat" ? chat
             : cell.kind === "folder" ? folder
             : cell.button ? glyph
@@ -113,7 +114,7 @@ Item {
     Component {
         id: folder
         Row {
-            spacing: 4
+            spacing: cell.style.item_padding
             Text {
                 visible: cell.item.slot >= 0
                 text: String(cell.item.slot)
@@ -212,7 +213,7 @@ Item {
                 : cell.kind === "theme" ? "theme"
                 : tilegram.folderMode ? "chats"
                 : "folders"
-            size: 14
+            size: cell.style.icon_size
             color: mouse.containsMouse ? cell.colors.accent : cell.colors.text
         }
     }
@@ -220,16 +221,16 @@ Item {
     // Under a chat: a long accent bar for the focused one, a short one for
     // chats open as panels.
     Rectangle {
-        readonly property real extent: cell.item.active ? Math.min(14, (cell.vertical ? cell.height : cell.width) - 4)
+        readonly property real extent: cell.item.active ? Math.max(0, Math.min(cell.style.indicator_length, (cell.vertical ? cell.height : cell.width) - 2 * cell.style.indicator_width))
             : cell.open ? 5 : 0
         visible: extent > 0
         color: cell.colors.accent
         opacity: cell.item.active ? 1 : 0.7
         radius: 1
-        width: cell.vertical ? 2 : extent
-        height: cell.vertical ? extent : 2
-        x: cell.vertical ? parent.width - 2 : Math.round((parent.width - width) / 2)
-        y: cell.vertical ? Math.round((parent.height - height) / 2) : parent.height - 2
+        width: cell.vertical ? cell.style.indicator_width : extent
+        height: cell.vertical ? extent : cell.style.indicator_width
+        x: cell.vertical ? parent.width - cell.style.indicator_width : Math.round((parent.width - width) / 2)
+        y: cell.vertical ? Math.round((parent.height - height) / 2) : parent.height - cell.style.indicator_width
         Behavior on width {
             enabled: !cell.vertical
             NumberAnimation { duration: cell.config.animation.duration_ms }

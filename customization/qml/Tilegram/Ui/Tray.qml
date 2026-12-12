@@ -6,6 +6,10 @@ Item {
     id: tray
 
     property string edge: "top"
+    // A shell may host the tray in a separate overlay while keeping its
+    // layout relative to the window.
+    property Item layoutParent: parent
+    property bool overlayHosted: false
     readonly property var config: tilegram.config.tray
     readonly property var style: config.style
     readonly property bool vertical: edge === "left" || edge === "right"
@@ -14,7 +18,7 @@ Item {
     // own, like fwm's tray; the tray itself stays transparent.
     readonly property bool islands: style.islands
     // A gap around the background while the tray floats free of the edge.
-    readonly property int inset: compact || islands ? 4 : 0
+    readonly property int inset: compact || islands ? style.inset : 0
     // Space between the tray's edge and its first and last item.
     readonly property int padding: style.padding
     // Space between two islands.
@@ -29,7 +33,7 @@ Item {
     property var islandRects: []
     readonly property int duration: tilegram.config.animation.duration_ms
     readonly property var bezier: tilegram.config.animation.bezier.concat([1, 1])
-    readonly property real available: vertical ? parent.height : parent.width
+    readonly property real available: vertical ? layoutParent.height : layoutParent.width
     // The length the items need, with the padding and the gap around them.
     readonly property real wanted: (vertical
         ? content.implicitHeight
@@ -38,12 +42,12 @@ Item {
 
     width: vertical ? thickness : length
     height: vertical ? length : thickness
-    x: edge === "right" ? parent.width - width
+    x: overlayHosted ? 0 : edge === "right" ? parent.width - width
         : vertical ? 0
         : alignStart ? 0
         : alignEnd ? parent.width - width
         : Math.round((parent.width - width) / 2)
-    y: edge === "bottom" ? parent.height - height
+    y: overlayHosted ? 0 : edge === "bottom" ? parent.height - height
         : !vertical ? 0
         : alignStart ? 0
         : alignEnd ? parent.height - height
@@ -85,7 +89,7 @@ Item {
             if (child.kind !== undefined && child.visible)
                 cells.push(child)
         }
-        cells.sort((a, b) => tray.vertical ? a.y - b.y : a.x - b.x)
+        // Repeater order is the configured order, including island separators.
         const result = []
         let from = -1, to = -1
         const flush = () => {
@@ -111,7 +115,8 @@ Item {
             const at = tray.vertical ? point.y : point.x
             if (from < 0)
                 from = at
-            to = at + size
+            from = Math.min(from, at)
+            to = Math.max(to, at + size)
         }
         flush()
         islandRects = result
@@ -190,6 +195,7 @@ Item {
 
             GridLayout {
                 id: content
+                objectName: "trayContent"
                 // Along the tray the items fill it; across it they keep
                 // their size and sit centered.
                 width: tray.vertical ? Math.max(implicitWidth, viewport.width) : implicitWidth
@@ -205,9 +211,9 @@ Item {
                     : tray.alignEnd ? viewport.height - height
                     : Math.round((viewport.height - height) / 2)
                     : 0
-                flow: tray.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-                rows: tray.vertical ? -1 : 1
-                columns: tray.vertical ? 1 : -1
+                flow: tray.vertical ? GridLayout.LeftToRight : GridLayout.TopToBottom
+                rows: tray.vertical ? -1 : config.lanes
+                columns: tray.vertical ? config.lanes : -1
                 rowSpacing: tray.style.spacing
                 columnSpacing: tray.style.spacing
                 onXChanged: Qt.callLater(tray.placeIslands)
@@ -219,7 +225,9 @@ Item {
                     model: tilegram.trayModel
                     delegate: TrayCell {
                         vertical: tray.vertical
-                        stretch: !tray.compact
+                        stretch: !tray.compact || tray.style.stretch_items
+                        Layout.columnSpan: tray.vertical && kind === "gap" ? tray.config.lanes : 1
+                        Layout.rowSpan: !tray.vertical && kind === "gap" ? tray.config.lanes : 1
                         gapSize: Math.max(0, tray.islandGap + 2 * tray.padding - 2 * tray.style.spacing)
                         onXChanged: Qt.callLater(tray.placeIslands)
                         onYChanged: Qt.callLater(tray.placeIslands)

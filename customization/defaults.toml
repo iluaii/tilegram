@@ -230,10 +230,10 @@ compact = true
 # start, center or end: where the tray sits along its edge and where its
 # items sit when the tray is longer than them (compact = false).
 align = "center"
-# Chats or folders shown at once, 10…64: more than the ten keys below,
-# which still cover the first ten shown. The wheel and tray_scroll move
-# the shown window along the list.
+# Chats or folders in the visible window. The ten keyboard slots move independently.
 visible_chats = 10
+# Number of rows (horizontal tray) or columns (vertical tray).
+lanes = 1
 # Items in the Chats and Folders modes, in order.
 # Also available: spacer, divider, gap (ends an island when
 # tray.style.islands is on), settings, list (Telegram's chat list), theme
@@ -250,6 +250,18 @@ chats = [
 ]
 folders = ["folders", "gap", "widget:desktops", "widget:system", "gap", "list", "theme", "settings", "mode"]
 
+[tray.autohide]
+enabled = false
+mode = "overlay"
+trigger_size = 3
+reveal_delay_ms = 80
+hide_delay_ms = 350
+animation = "slide"
+duration_ms = 200
+keep_open_on_hover = true
+keep_open_on_drawer = true
+reveal_on_navigation = true
+
 [tray.style]
 fill = "surface"
 border = "#14ffffff"
@@ -262,6 +274,17 @@ spacing = 3
 padding = 6
 # Space between two islands.
 island_gap = 8
+# Outside margin of compact trays and islands.
+inset = 4
+# Cell geometry and content alignment.
+item_padding = 4
+item_alignment = "center" # start, center or end
+stretch_items = false
+icon_size = 14
+divider_width = 1
+indicator_width = 2
+indicator_length = 14
+spacer_size = 12
 # Tray thickness. A tray whose items need more room across grows.
 size = 44
 # true — each run of items between gap items is a separate island.
