@@ -1,6 +1,7 @@
 module Tilegram.Ui
 Tray 1.0 Tray.qml
 TrayCell 1.0 TrayCell.qml
+TrayBlock 1.0 TrayBlock.qml
 Tab 1.0 Tab.qml
 ErrorBanner 1.0 ErrorBanner.qml
 Icon 1.0 Icon.qml

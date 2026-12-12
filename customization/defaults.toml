@@ -225,9 +225,21 @@ font = ""
 # top, bottom, left or right.
 edge = "top"
 avatar_size = 22
-# true — the tray is as long as its contents, centered on the edge.
+# true — the tray is as long as its contents and sits on the edge per align.
 compact = true
-# Items in the Chats and Folders modes, in order.
+# Full-width rows on left or right edges; configure their content in [tray.tab].
+sidebar = false
+# Allow resizing the sidebar by dragging its inner edge.
+resizable = false
+# start, center or end: where the tray sits along its edge and where its
+# items sit when the tray is longer than them (compact = false).
+align = "center"
+# Chats or folders in the visible window. The ten keyboard slots move independently.
+visible_chats = 10
+# Number of rows (horizontal tray) or columns (vertical tray).
+lanes = 1
+# Items in the Chats and Folders modes, in order. Add "folders" to chats
+# to show all folder buttons alongside chats without switching modes.
 # Also available: spacer, divider, gap (ends an island when
 # tray.style.islands is on), settings, list (Telegram's chat list), theme
 # (the theme menu), mode, desks (Tilegram desk numbers, unfinished) and
@@ -243,6 +255,27 @@ chats = [
 ]
 folders = ["folders", "gap", "widget:desktops", "widget:system", "gap", "list", "theme", "settings", "mode"]
 
+# Named blocks are optional. Empty layout keeps the legacy tray above.
+[tray.layout]
+start = []
+center = []
+end = []
+
+[tray.blocks]
+
+[tray.autohide]
+enabled = false
+mode = "overlay"
+trigger_size = 3
+reveal_delay_ms = 80
+hide_delay_ms = 350
+animation = "slide" # slide, slide_fade or none
+curve = "out_cubic" # built-in or [animation.curves] name
+duration_ms = 200
+keep_open_on_hover = true
+keep_open_on_drawer = true
+reveal_on_navigation = true
+
 [tray.style]
 fill = "surface"
 border = "#14ffffff"
@@ -250,10 +283,32 @@ border_width = 1
 # Half the island height or more: round ends.
 radius = 18
 spacing = 3
-# Tray thickness.
+# Space between the tray's edge and its first and last item, on its own:
+# the radius no longer sets it.
+padding = 6
+# Space between two islands.
+island_gap = 8
+# Outside margin of compact trays and islands.
+inset = 4
+# Cell geometry and content alignment.
+item_padding = 4
+item_alignment = "center" # start, center or end
+stretch_items = false
+icon_size = 14
+divider_width = 1
+indicator_width = 2
+indicator_length = 14
+spacer_size = 12
+# Tray thickness. A tray whose items need more room across grows.
 size = 44
 # true — each run of items between gap items is a separate island.
 islands = true
+# Name typography and row spacing in [tray.tab]. Zero max width is unlimited;
+# zero font size inherits the tray font size.
+name_max_width = 160
+name_font_size = 0
+name_weight = 400
+content_spacing = 3
 # Hover and selection under tray items.
 item_radius = 8
 # Unread counts and slot digits; half their height or more makes a pill.

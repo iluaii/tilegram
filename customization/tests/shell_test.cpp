@@ -51,6 +51,133 @@ class ShellTest final : public QObject {
 	Q_OBJECT
 
 private Q_SLOTS:
+	void modularTray() {
+		QTemporaryDir config;
+		QFile theme(QDir::current().filePath("themes/modular-sidebar.toml"));
+		QVERIFY(theme.open(QIODevice::ReadOnly));
+		QFile file(config.filePath("config.toml"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		auto initialTheme = theme.readAll();
+		initialTheme.replace("size = 240", "size = 120");
+		initialTheme.replace("[tray.blocks.status]", "[tray.blocks.status]\nmin_width = 300");
+		initialTheme.replace("[tray.blocks.controls]", "[tray.blocks.controls]\nmargin = 3");
+		file.write(initialTheme);
+		file.write("\n[background]\nwidgets = []\n");
+		file.close();
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		auto avatarRequests = 0;
+		shell.avatar = [&](const QString &, int size) {
+			++avatarRequests;
+			QImage image(size, size, QImage::Format_ARGB32);
+			image.fill(Qt::green);
+			return image;
+		};
+		shell.resize(900, 400);
+		shell.show();
+		QTRY_VERIFY(shell.ready());
+		QVariantList chats;
+		for (auto i = 0; i != 2000; ++i) {
+			auto chat = Chat(i);
+			chat["avatar"] = QString("image://tilegram/%1/modular").arg(i + 1);
+			chats.push_back(chat);
+		}
+		shell.setChats(chats);
+		shell.setFolders({ QVariantMap{ { "id", 0 }, { "name", "All" } },
+			QVariantMap{ { "id", 1 }, { "name", "Work" } } });
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view);
+		const auto api = view->rootContext()->contextProperty("tilegram").value<QObject*>();
+		QVERIFY(api);
+		QAbstractItemModel *chatModel = nullptr;
+		QVERIFY(QMetaObject::invokeMethod(api, "trayBlockModel", Q_RETURN_ARG(QAbstractItemModel*, chatModel),
+			Q_ARG(QString, QString("chats"))));
+		QVERIFY(chatModel);
+		QCOMPARE(chatModel->rowCount(), 1997);
+		QSignalSpy changed(chatModel, &QAbstractItemModel::dataChanged);
+		shell.updateChats({ { 20, Chat(20, 7) } });
+		QCOMPARE(changed.size(), 1);
+		QAbstractItemModel *folderModel = nullptr;
+		QVERIFY(QMetaObject::invokeMethod(api, "trayBlockModel", Q_RETURN_ARG(QAbstractItemModel*, folderModel),
+			Q_ARG(QString, QString("folders"))));
+		QCOMPARE(folderModel->rowCount(), 2);
+		QSignalSpy commands(&shell, &Tilegram::Shell::command);
+		shell.dispatch("folder 1");
+		QVERIFY(!api->property("folderMode").toBool());
+		QCOMPARE(commands.size(), 1);
+		QCOMPARE(commands.front().front().toString(), QString("folder"));
+		const auto root = view->rootObject();
+		const auto descendants = [](QQuickItem *parent, const QString &name) {
+			QList<QQuickItem*> found, pending{ parent };
+			while (!pending.isEmpty()) {
+				const auto item = pending.takeFirst();
+				if (item->objectName() == name) found.push_back(item);
+				pending.append(item->childItems());
+			}
+			return found;
+		};
+		QTRY_VERIFY(!descendants(root, "trayBlock_controls").isEmpty());
+		const auto controls = descendants(root, "trayBlock_controls").front();
+		const auto list = descendants(root, "trayBlock_chats").value(0);
+		const auto folders = descendants(root, "trayBlock_folders").value(0);
+		QVERIFY(list);
+		QVERIFY(folders);
+		QTRY_VERIFY(controls->height() > 0);
+		const auto scrollList = descendants(list, "trayBlockList").value(0);
+		QVERIFY(scrollList);
+		QTRY_VERIFY(scrollList->property("contentHeight").toReal() > scrollList->height());
+		QVERIFY(controls->mapToItem(root, QPointF()).y() + controls->height() <= root->height());
+		QTRY_VERIFY(list->mapToItem(root, QPointF()).y() + list->height()
+			<= controls->mapToItem(root, QPointF()).y());
+		const auto narrowTray = root->findChild<QQuickItem*>("tray");
+		QVERIFY(narrowTray);
+		QTRY_COMPARE(narrowTray->width(), 120.0);
+		for (const auto &name : { "folders", "pinned", "chats", "status", "controls" }) {
+			const auto block = descendants(narrowTray, QString("trayBlock_") + name).value(0);
+			QVERIFY(block);
+			QTRY_VERIFY(block->mapToItem(narrowTray, QPointF()).x() >= 0
+				&& block->mapToItem(narrowTray, QPointF()).x() + block->width() <= narrowTray->width() + 0.5);
+		}
+		const auto cells = descendants(controls, "trayCell");
+		QCOMPARE(cells.size(), 4);
+		for (const auto cell : cells) {
+			QTRY_VERIFY(cell->mapToItem(controls, QPointF()).x() >= controls->property("padding").toReal() - 0.5
+				&& cell->mapToItem(controls, QPointF()).x() + cell->width()
+					<= controls->width() - controls->property("padding").toReal() + 0.5);
+		}
+		QVERIFY(qAbs(cells[0]->mapToItem(controls, QPointF()).y() - cells[3]->mapToItem(controls, QPointF()).y()) < 1);
+		const auto visibleCells = descendants(list, "trayCell");
+		QVERIFY(visibleCells.size() < 50);
+		QVERIFY(avatarRequests < 50);
+		QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+		QVERIFY(theme.seek(0));
+		auto updated = theme.readAll();
+		updated.replace("start = [\"folders\", \"pinned\"]", "start = [\"pinned\", \"folders\"]");
+		updated.replace("items = [\"list\", \"theme\", \"settings\", \"mode\"]\norientation = \"row\"",
+			"items = [\"list\", \"theme\", \"settings\", \"mode\"]\norientation = \"grid\"\ncolumns = 2");
+		file.write(updated);
+		file.write("\n[tray.autohide]\nenabled = true\nanimation = \"none\"\n"
+			"[background]\nwidgets = []\n");
+		file.close();
+		shell.reload();
+		QTRY_COMPARE(api->property("config").toMap()["tray"].toMap()["layout"].toMap()["start"].toStringList().front(), QString("pinned"));
+		QAbstractItemModel *sameModel = nullptr;
+		QVERIFY(QMetaObject::invokeMethod(api, "trayBlockModel", Q_RETURN_ARG(QAbstractItemModel*, sameModel),
+			Q_ARG(QString, QString("chats"))));
+		QCOMPARE(sameModel, chatModel);
+		shell.dispatch("tray_toggle");
+		const auto layer = root->findChild<QQuickItem*>("autohideTrayLayer");
+		QVERIFY(layer);
+		QTRY_VERIFY(layer->isVisible());
+		const auto trayItem = root->findChild<QQuickItem*>("tray");
+		QVERIFY(trayItem);
+		QTRY_VERIFY(!descendants(trayItem, "trayBlock_controls").isEmpty());
+		const auto gridControls = descendants(trayItem, "trayBlock_controls").front();
+		QTRY_COMPARE(descendants(gridControls, "trayCell").size(), 4);
+		const auto gridCells = descendants(gridControls, "trayCell");
+		QTRY_VERIFY(gridCells[2]->mapToItem(gridControls, QPointF()).y()
+			> gridCells[0]->mapToItem(gridControls, QPointF()).y());
+	}
+
 	void trayUpdates() {
 		QTemporaryDir config;
 		QVERIFY(config.isValid());
@@ -186,6 +313,456 @@ private Q_SLOTS:
 		QCOMPARE(commands.last()[0].toString(), QString("folder"));
 		QCOMPARE(commands.last()[1].toStringList(), QStringList{ "11" });
 		QVERIFY(!api->property("folderMode").toBool());
+	}
+
+	void trayBlockKeepsWidgets() {
+		QTemporaryDir config;
+		QFile file(config.filePath("config.toml"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("[tray]\nedge = \"left\"\nsidebar = true\ncompact = false\n"
+			"[tray.layout]\nstart = [\"mixed\"]\n"
+			"[tray.blocks.mixed]\nitems = [\"pinned\", \"widget:clock\", \"chats\"]\n"
+			"orientation = \"column\"\n[background]\nwidgets = []\n");
+		file.close();
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		shell.resize(800, 500);
+		shell.show();
+		QTRY_VERIFY(shell.ready());
+		shell.setChats({ Chat(0), Chat(1), Chat(3), Chat(4) });
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view && view->rootObject());
+		const auto findWidget = [view] {
+			QList<QQuickItem*> pending{ view->rootObject() };
+			while (!pending.isEmpty()) {
+				const auto item = pending.takeFirst();
+				if (item->objectName() == "trayWidget_clock") return item;
+				pending.append(item->childItems());
+			}
+			return static_cast<QQuickItem*>(nullptr);
+		};
+		QTRY_VERIFY(findWidget());
+		QPointer<QQuickItem> widget = findWidget();
+		shell.setChats({ Chat(2), Chat(5), Chat(6), Chat(7), Chat(8) });
+		QTRY_VERIFY(findWidget());
+		QVERIFY(widget);
+		QCOMPARE(findWidget(), widget.data());
+	}
+
+	void trayAutohideFadeReversal() {
+		QTemporaryDir config;
+		QFile file(config.filePath("config.toml"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("[tray]\nedge = \"left\"\n"
+			"[tray.autohide]\nenabled = true\nanimation = \"slide_fade\"\n"
+			"curve = \"linear\"\nduration_ms = 400\nreveal_delay_ms = 0\nhide_delay_ms = 10000\n"
+			"[background]\nwidgets = []\n");
+		file.close();
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		shell.resize(800, 500);
+		shell.show();
+		QTRY_VERIFY(shell.ready());
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view && view->rootObject());
+		const auto root = view->rootObject();
+		const auto layer = root->findChild<QQuickItem*>("autohideTrayLayer");
+		QVERIFY(layer);
+		QQuickWidget *overlay = nullptr;
+		for (const auto widget : shell.findChildren<QQuickWidget*>()) {
+			if (widget->testAttribute(Qt::WA_AlwaysStackOnTop)) overlay = widget;
+		}
+		QVERIFY(overlay);
+		shell.dispatch("tray_toggle");
+		QTRY_VERIFY(root->property("revealProgress").toReal() > 0.99);
+		QTest::mouseMove(overlay, QPoint(400, 250));
+		shell.dispatch("tray_toggle");
+		QTRY_VERIFY(root->property("revealProgress").toReal() < 0.8);
+		const auto before = root->property("revealProgress").toReal();
+		QVERIFY(before > 0);
+		QVERIFY(qAbs(layer->opacity() - before) < 0.03);
+		QTest::mouseMove(overlay, QPoint(1, 250));
+		QTRY_VERIFY(root->property("revealed").toBool());
+		const auto after = root->property("revealProgress").toReal();
+		QVERIFY(qAbs(after - before) < 0.3);
+		QTRY_VERIFY(root->property("revealProgress").toReal() > 0.99);
+		QVERIFY(qAbs(layer->opacity() - 1.) < 0.01);
+	}
+
+	void trayAutohide() {
+		for (const auto &edge : { QByteArray("top"), QByteArray("bottom"), QByteArray("left"), QByteArray("right") }) {
+			for (const auto &mode : { QByteArray("overlay"), QByteArray("reserve") }) {
+				QTemporaryDir config;
+				QFile file(QDir(config.path()).filePath("config.toml"));
+				QVERIFY(file.open(QIODevice::WriteOnly));
+				file.write("[tray]\nedge = \"" + edge + "\"\ncompact = true\nlanes = 2\n"
+					"[tray.autohide]\nenabled = true\nmode = \"" + mode + "\"\n"
+					"animation = \"none\"\nhide_delay_ms = 10000\n[background]\nwidgets = []\n");
+				file.close();
+				Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+				shell.resize(800, 500);
+				shell.show();
+				QSignalSpy configured(&shell, &Tilegram::Shell::configChanged);
+				QTRY_VERIFY(shell.ready());
+				const auto view = shell.findChild<QQuickWidget*>();
+				QVERIFY(view);
+				QTRY_VERIFY(view->rootObject());
+				const auto root = view->rootObject();
+				const auto area = root->findChild<QQuickItem*>("shellWorkspace");
+				const auto layer = root->findChild<QQuickItem*>("autohideTrayLayer");
+				const auto trigger = root->findChild<QQuickItem*>("autohideTrigger");
+				QVERIFY(area && layer && trigger);
+				QVERIFY(trigger->isVisible());
+				QVERIFY(!root->property("revealed").toBool());
+				const auto before = area->boundingRect();
+				if (mode == "overlay") QCOMPARE(before, QRectF(0, 0, 800, 500));
+				shell.dispatch("tray_toggle");
+				QTRY_VERIFY(root->property("revealed").toBool());
+				QTRY_VERIFY(layer->isVisible());
+				QCOMPARE(area->boundingRect(), before);
+				shell.dispatch("tray_toggle");
+				QTRY_VERIFY(!root->property("revealed").toBool());
+				shell.dispatch("tray_next");
+				QTRY_VERIFY(root->property("revealed").toBool());
+				QCOMPARE(area->boundingRect(), before);
+				if (edge == "top" && mode == "overlay") {
+					shell.dispatch("tray_toggle");
+					QVERIFY(!root->property("revealed").toBool());
+					QQuickWidget *overlay = nullptr;
+					for (const auto widget : shell.findChildren<QQuickWidget*>()) {
+						if (widget->testAttribute(Qt::WA_AlwaysStackOnTop)) overlay = widget;
+					}
+					QVERIFY(overlay);
+					QTest::mouseMove(overlay, QPoint(400, 1));
+					QTRY_VERIFY_WITH_TIMEOUT(root->property("revealed").toBool(), 2000);
+					QTest::mouseMove(overlay, QPoint(400, 250));
+					QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+					file.write("[tray.autohide]\nenabled = false\n[background]\nwidgets = []\n");
+					file.close();
+					shell.reload();
+					QTRY_VERIFY(!trigger->isVisible());
+					QVERIFY(area->height() < 500);
+					QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+					file.write("[tray.autohide]\nenabled = true\nanimation = \"none\"\nhide_delay_ms = 40\n[background]\nwidgets = []\n");
+					file.close();
+					shell.reload();
+					QTRY_VERIFY(trigger->isVisible());
+					QCOMPARE(area->height(), 500.0);
+					shell.dispatch("tray_toggle");
+					QTRY_VERIFY(root->property("revealed").toBool());
+					QTRY_VERIFY_WITH_TIMEOUT(!root->property("revealed").toBool(), 1000);
+					shell.dispatch("drawer clock");
+					QTRY_VERIFY(root->property("revealed").toBool());
+					QTest::qWait(100);
+					QVERIFY(root->property("revealed").toBool());
+					shell.dispatch("drawer clock");
+					QTRY_VERIFY_WITH_TIMEOUT(!root->property("revealed").toBool(), 1000);
+				}
+			}
+		}
+	}
+
+	void traySidebar() {
+		QTemporaryDir config;
+		QFile file(QDir(config.path()).filePath("config.toml"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("[tray]\nedge = \"left\"\nsidebar = true\nresizable = true\ncompact = false\n"
+			"[tray.autohide]\nenabled = true\nanimation = \"none\"\nhide_delay_ms = 10000\n"
+			"[tray.style]\nsize = 240\nname_max_width = 0\ncontent_spacing = 8\n"
+			"[tray.tab]\nlayout = \"row\"\nchildren = [\"avatar\", \"name\", { item = \"badge\", when = \"unread\" }]\n"
+			"[background]\nwidgets = []\n");
+		file.close();
+		{
+			Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+			shell.resize(800, 500);
+			shell.show();
+			QTRY_VERIFY(shell.ready());
+			auto first = Chat(0, 5);
+			first["name"] = QString(100, QChar('W'));
+			auto second = Chat(1, 0);
+			second["name"] = "Short";
+			shell.setChats({ first, second });
+			shell.dispatch("tray_toggle");
+			const auto view = shell.findChild<QQuickWidget*>();
+			QVERIFY(view && view->rootObject());
+			const auto root = view->rootObject();
+			const auto layer = root->findChild<QQuickItem*>("autohideTrayLayer");
+			const auto area = root->findChild<QQuickItem*>("shellWorkspace");
+			const auto handle = root->findChild<QQuickItem*>("trayResizeHandle");
+			QVERIFY(layer && area && handle);
+			QTRY_COMPARE(layer->width(), 240.0);
+			QCOMPARE(area->boundingRect(), QRectF(0, 0, 800, 500));
+			const auto content = root->findChild<QQuickItem*>("trayContent");
+			QVERIFY(content);
+			const auto descendants = [content](const QString &name) {
+				QList<QQuickItem*> found;
+				QList<QQuickItem*> pending{content};
+				while (!pending.isEmpty()) {
+					const auto item = pending.takeFirst();
+					if (item->objectName() == name) found.push_back(item);
+					pending.append(item->childItems());
+				}
+				return found;
+			};
+			QTRY_VERIFY(descendants("trayChatName").size() >= 2);
+			const auto names = descendants("trayChatName");
+			const auto found = std::find_if(names.begin(), names.end(), [](QQuickItem *item) {
+				return item->property("text").toString().size() == 100;
+			});
+			QVERIFY(found != names.end());
+			const auto longName = *found;
+			QVERIFY(longName->width() > 0);
+			QTRY_VERIFY_WITH_TIMEOUT(longName->width() < longName->implicitWidth(), 2000);
+			const auto cells = descendants("trayCell");
+			QList<qreal> widths;
+			for (const auto cell : cells) if (cell->property("kind").toString() == "chat") widths.push_back(cell->width());
+			QCOMPARE(widths.size(), 2);
+			QCOMPARE(widths[0], widths[1]);
+			const auto badges = descendants("trayUnreadBadge");
+			const auto badge = std::find_if(badges.begin(), badges.end(), [](QQuickItem *item) {
+				return item->isVisible();
+			});
+			QVERIFY(badge != badges.end());
+			auto badgeCell = (*badge)->parentItem();
+			while (badgeCell && badgeCell->objectName() != "trayCell") badgeCell = badgeCell->parentItem();
+			QVERIFY(badgeCell);
+			const auto badgeRight = (*badge)->mapToItem(badgeCell, QPointF((*badge)->width(), 0)).x();
+			QVERIFY(badgeRight <= badgeCell->width());
+			QVERIFY(badgeCell->width() - badgeRight <= 6);
+			QQuickWidget *overlay = nullptr;
+			for (const auto widget : shell.findChildren<QQuickWidget*>())
+				if (widget->testAttribute(Qt::WA_AlwaysStackOnTop)) overlay = widget;
+			QVERIFY(overlay);
+			QTRY_COMPARE(layer->height(), 500.0);
+			QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(237, 250));
+			QVERIFY(handle->property("pressed").toBool());
+			QTest::mouseMove(overlay, QPoint(287, 250), 20);
+			QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(287, 250));
+			QTRY_COMPARE(layer->width(), 290.0);
+			QCOMPARE(area->boundingRect(), QRectF(0, 0, 800, 500));
+			// The inner edge reverses direction on a right-hand sidebar.
+			shell.setSetting("tray.edge", "right");
+			QTRY_COMPARE(layer->x(), 510.0);
+			QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(513, 250));
+			QVERIFY(handle->property("pressed").toBool());
+			QTest::mouseMove(overlay, QPoint(473, 250), 20);
+			QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(473, 250));
+			QTRY_COMPARE(layer->width(), 330.0);
+			QCOMPARE(area->boundingRect(), QRectF(0, 0, 800, 500));
+		}
+		Tilegram::Shell restored(nullptr, config.path(), QDir::currentPath());
+		QTRY_VERIFY(restored.ready());
+		QCOMPARE(restored.value("tray.style.size").toInt(), 330);
+		const auto settings = QFile(QDir(config.path()).filePath("settings.toml"));
+		QVERIFY(settings.exists());
+		QFile saved(settings.fileName());
+		QVERIFY(saved.open(QIODevice::ReadOnly));
+		QVERIFY(saved.readAll().contains("330"));
+	}
+
+	// [tray] visible_chats: more items than the ten keyboard slots.
+	void trayVisibleChats() {
+		QTemporaryDir config;
+		QVERIFY(config.isValid());
+		const auto write = [&](const QByteArray &text) {
+			QFile file(QDir(config.path()).filePath("config.toml"));
+			if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+			file.write(text);
+			return true;
+		};
+		QVERIFY(write("[tray]\nvisible_chats = 16\n[background]\nwidgets = []\n"));
+
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		shell.resize(900, 400);
+		shell.show();
+		QSignalSpy configured(&shell, &Tilegram::Shell::configChanged);
+		QTRY_COMPARE(configured.size(), 1);
+		QVERIFY(shell.ready());
+
+		QVariantList chats;
+		for (auto i = 0; i < 40; ++i) {
+			chats.push_back(Chat(i));
+		}
+		shell.setChats(chats);
+
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view);
+		const auto api = view->rootContext()->contextProperty("tilegram").value<QObject*>();
+		QVERIFY(api);
+		const auto tray = api->property("trayModel").value<QAbstractItemModel*>();
+		QVERIFY(tray);
+
+		const auto chatItems = [&] {
+			auto result = QVector<QVariantMap>();
+			for (auto i = 0; i != tray->rowCount(); ++i) {
+				const auto entry = tray->data(
+					tray->index(i, 0),
+					Qt::UserRole).toMap();
+				if (entry.value("kind").toString() == "chat") {
+					result.push_back(entry.value("item").toMap());
+				}
+			}
+			return result;
+		};
+		QCOMPARE(chatItems().size(), 16);
+		// The ten keys cover the first ten shown, the rest have no slot.
+		QCOMPARE(chatItems()[0].value("slot").toInt(), 1);
+		QCOMPARE(chatItems()[9].value("slot").toInt(), 0);
+		QCOMPARE(chatItems()[10].value("slot").toInt(), -1);
+		QCOMPARE(chatItems().last().value("id").toString(), QString("16"));
+
+		// Folder buttons may coexist with chats and stay independent of the chat window.
+		QVERIFY(write("[tray]\nvisible_chats = 16\nchats = [\"folders\", \"pinned\", \"chats\"]\n[background]\nwidgets = []\n"));
+		shell.reload();
+		QVariantList folders;
+		for (auto i = 0; i < 20; ++i) {
+			folders.push_back(QVariantMap{ { "id", i }, { "name", QString::number(i) } });
+		}
+		shell.setFolders(folders);
+		const auto folderCount = [&] {
+			auto count = 0;
+			for (auto i = 0; i != tray->rowCount(); ++i) {
+				const auto entry = tray->data(tray->index(i, 0), Qt::UserRole).toMap();
+				if (entry.value("kind").toString() == "folder") ++count;
+			}
+			return count;
+		};
+		QCOMPARE(folderCount(), 20);
+		QCOMPARE(chatItems().size(), 16);
+		folders.removeLast();
+		shell.setFolders(folders);
+		QCOMPARE(folderCount(), 19);
+
+		// The window moves through the list and stops on the last 16.
+		for (auto i = 0; i < 100; ++i) {
+			shell.dispatch("tray_scroll next");
+		}
+		QCOMPARE(chatItems().size(), 16);
+		QCOMPARE(folderCount(), 19);
+		QCOMPARE(chatItems().first().value("id").toString(), QString("25"));
+		QCOMPARE(chatItems().last().value("id").toString(), QString("40"));
+
+		// A key still picks the chat it names in the shown window.
+		QSignalSpy commands(&shell, &Tilegram::Shell::command);
+		shell.dispatch("tray_slot 1");
+		QCOMPARE(commands.size(), 1);
+		QCOMPARE(commands[0][1].toStringList(), (QStringList{ "31", "toggle" }));
+
+		// Hot reload: the shown window follows visible_chats at once.
+		QVERIFY(write("[tray]\nvisible_chats = 12\n[background]\nwidgets = []\n"));
+		shell.reload();
+		QCOMPARE(chatItems().size(), 12);
+		QVERIFY(tray->rowCount() > 0);
+		for (const auto size : { 8, 10, 16, 24, 32, 80 }) {
+			QVERIFY(write(QByteArray("[tray]\nvisible_chats = ")
+				+ QByteArray::number(size) + "\n[background]\nwidgets = []\n"));
+			shell.reload();
+			QCOMPARE(chatItems().size(), std::min(size, 40));
+			QVERIFY(api->property("firstSlot").toInt() <= 30);
+		}
+	}
+
+	// The tray's items stay inside it in every orientation, and an item
+	// that does not fit scrolls instead of spilling out.
+	void trayLayout() {
+		QTemporaryDir config;
+		QVERIFY(config.isValid());
+		const auto put = [&](const QByteArray &name, const QByteArray &text) {
+			QFile file(QDir(config.path()).filePath(name));
+			QVERIFY(file.open(QIODevice::WriteOnly));
+			file.write(text);
+		};
+		put("shell.qml",
+			"import QtQuick\n"
+			"import Tilegram.Ui\n"
+			"Item {\n"
+			"    id: root\n"
+			"    Tray { id: tray; objectName: \"tray\"; edge: tilegram.config.tray.edge }\n"
+			"}\n");
+		put("config.toml", "[tray]\nedge = \"left\"\navatar_size = 40\nvisible_chats = 16\n"
+			"[background]\nwidgets = []\n");
+
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		shell.resize(400, 300);
+		shell.show();
+		QSignalSpy configured(&shell, &Tilegram::Shell::configChanged);
+		QTRY_COMPARE(configured.size(), 1);
+		QVERIFY(shell.ready());
+
+		QVariantList chats;
+		for (auto i = 0; i < 30; ++i) {
+			chats.push_back(Chat(i));
+		}
+		shell.setChats(chats);
+
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view);
+		QTRY_VERIFY(view->rootObject() != nullptr);
+		const auto tray = view->rootObject()->findChild<QQuickItem*>("tray");
+		QVERIFY(tray);
+		QTRY_COMPARE(tray->property("edge").toString(), QString("left"));
+		QTRY_VERIFY(tray->height() > 0);
+
+		// The background is inside the tray and clips its items.
+		const auto background = tray->childItems().value(0);
+		QVERIFY(background);
+		QVERIFY(background->clip());
+		QCOMPARE(background->width(), tray->width() - 2 * tray->property("inset").toInt());
+		QCOMPARE(background->height(), tray->height() - 2 * tray->property("inset").toInt());
+
+		// The content is wider than the avatar's cell: the tray grew for it.
+		QVERIFY(tray->width() >= 40 + 8 + 2 * tray->property("inset").toInt());
+
+		// 16 items do not fit into 300 px: the tray scrolls them.
+		QQuickItem *viewport = nullptr;
+		for (const auto item : tray->findChildren<QQuickItem*>()) {
+			if (QString(item->metaObject()->className()).contains("Flickable")) {
+				viewport = item;
+			}
+		}
+		QVERIFY(viewport);
+		QTRY_VERIFY(viewport->property("contentHeight").toReal() > viewport->height());
+		QVERIFY(viewport->clip());
+
+		// One island per run of items, with tray.style.island_gap between
+		// them. The background clips the ones scrolled out of the tray.
+		QTRY_VERIFY(tray->property("islandRects").toList().size() >= 3);
+		const auto islands = tray->property("islandRects").toList();
+		auto previousEnd = -1.0;
+		for (const auto &island : islands) {
+			const auto rect = island.toMap();
+			QCOMPARE(rect.value("x").toReal(), 0.0);
+			QCOMPARE(rect.value("w").toReal(), double(background->width()));
+			QVERIFY(rect.value("h").toReal() > 0);
+			const auto y = rect.value("y").toReal();
+			if (previousEnd < 0) {
+				QCOMPARE(y, 0.0);
+			} else {
+				QVERIFY(qAbs(y - previousEnd - 8) <= 0.5);
+			}
+			previousEnd = y + rect.value("h").toReal();
+		}
+
+		// Multiple lanes stay inside their content for every edge and after resize.
+		for (const auto edge : { "left", "right", "top", "bottom" }) {
+			put("config.toml", QByteArray("[tray]\nedge = \"") + edge
+				+ "\"\nvisible_chats = 16\nlanes = 3\n"
+				  "[background]\nwidgets = []\n");
+			shell.reload();
+			shell.resize(350, 240);
+			QTRY_COMPARE(tray->property("edge").toString(), QString::fromLatin1(edge));
+			const auto content = tray->findChild<QQuickItem*>("trayContent");
+			QVERIFY(content);
+			QTRY_VERIFY(content->width() > 0 && content->height() > 0);
+			QTest::qWait(50);
+			auto count = 0;
+			for (const auto cell : content->childItems()) {
+				if (cell->property("kind").toString() != "chat") continue;
+				++count;
+				QVERIFY(cell->x() >= 0 && cell->y() >= 0);
+				QVERIFY(cell->x() + cell->width() <= content->width() + 0.5);
+				QVERIFY(cell->y() + cell->height() <= content->height() + 0.5);
+			}
+			QCOMPARE(count, 16);
+		}
 	}
 
 	void themeMenuAndShellSwitchFromQml() {
