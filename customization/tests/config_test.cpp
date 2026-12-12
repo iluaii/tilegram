@@ -199,11 +199,18 @@ private Q_SLOTS:
 		QCOMPARE(defaults["enabled"].toBool(), false);
 		QCOMPARE(defaults["mode"].toString(), QString("overlay"));
 		QCOMPARE(defaults["trigger_size"].toInt(), 3);
+		QCOMPARE(defaults["curve"].toString(), QString("out_cubic"));
+		QCOMPARE(defaults["bezier"].toList().size(), 4);
 		const auto user = Write(dir, "config.toml", "[tray.autohide]\nenabled = true\nmode = \"reserve\"\n");
 		result = Tilegram::LoadConfig(Defaults(), user);
 		QVERIFY2(result.config, qPrintable(result.error));
 		QCOMPARE(result.config->values["tray"].toMap()["autohide"].toMap()["mode"].toString(), QString("reserve"));
-		for (const auto &bad : { QByteArray("mode = \"float\""), QByteArray("trigger_size = 0"),
+		const auto custom = Write(dir, "config.toml", "[tray.autohide]\nanimation = \"slide_fade\"\ncurve = \"soft\"\n"
+			"[animation.curves]\nsoft = [0.1, 0.2, 0.3, 0.4]\n");
+		result = Tilegram::LoadConfig(Defaults(), custom);
+		QVERIFY2(result.config, qPrintable(result.error));
+		QCOMPARE(result.config->values["tray"].toMap()["autohide"].toMap()["bezier"].toList()[0].toDouble(), 0.1);
+		for (const auto &bad : { QByteArray("curve = \"missing\""), QByteArray("mode = \"float\""), QByteArray("trigger_size = 0"),
 				QByteArray("duration_ms = -1"), QByteArray("enabled = 1"), QByteArray("animation = \"spin\"") }) {
 			const auto path = Write(dir, "config.toml", QByteArray("[tray.autohide]\n") + bad + "\n");
 			QVERIFY2(!Tilegram::LoadConfig(Defaults(), path).config, bad.constData());

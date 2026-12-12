@@ -181,8 +181,11 @@ The tray's layout is in `[tray]`: `edge`, `compact` (the tray is as long as its 
 The built-in shell can hide the tray until the pointer reaches its window edge:
 set `[tray.autohide] enabled = true`. `mode = "overlay"` leaves the entire
 workspace available; `"reserve"` keeps the tray's space. `trigger_size`,
-`reveal_delay_ms`, `hide_delay_ms`, `animation` (`slide` or `none`) and
-`duration_ms` tune the interaction. `keep_open_on_hover`,
+`reveal_delay_ms`, `hide_delay_ms`, `animation` (`slide`, `slide_fade` or
+`none`) and `duration_ms` tune the interaction. `slide_fade` combines motion
+with opacity. `curve` names a built-in curve or one from `[animation.curves]`;
+it defaults to `out_cubic`. Re-entering while the tray is hiding reverses the
+animation from its current position. `keep_open_on_hover`,
 `keep_open_on_drawer` and `reveal_on_navigation` control when it stays open.
 The `tray_toggle` command toggles it manually and can be bound in `[binds]`.
 These settings reload with the rest of the config. Custom shells keep their own

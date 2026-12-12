@@ -22,14 +22,16 @@ Item {
 
     Behavior on revealProgress {
         NumberAnimation {
-            duration: root.autohide.animation === "slide" ? root.autohide.duration_ms : 0
-            easing.type: Easing.OutCubic
+            duration: root.autohide.animation === "none" ? 0 : root.autohide.duration_ms
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: root.autohide.bezier.concat([1, 1])
         }
     }
     onHeldChanged: {
         if (held) {
             hideTimer.stop()
-            if (autohide.enabled && autohide.keep_open_on_drawer && Drawers.name !== "")
+            if (autohide.enabled && ((autohide.keep_open_on_drawer && Drawers.name !== "")
+                    || (autohide.keep_open_on_hover && trayHover.hovered)))
                 revealed = true
         } else if (autohide.enabled && revealed) hideTimer.restart()
     }
@@ -73,6 +75,7 @@ Item {
         id: trayLayer
         objectName: "autohideTrayLayer"
         visible: root.autohide.enabled && root.revealProgress > 0
+        opacity: root.autohide.animation === "slide_fade" ? Math.max(0, Math.min(1, root.revealProgress)) : 1
         width: tray.width
         height: tray.height
         x: (root.edge === "right" ? root.width - width
@@ -111,7 +114,10 @@ Item {
         HoverHandler {
             id: trigger
             onHoveredChanged: {
-                if (hovered && !root.revealed) revealTimer.restart()
+                if (hovered && !root.revealed) {
+                    if (root.revealProgress > 0) root.revealed = true
+                    else revealTimer.restart()
+                }
                 else if (!hovered) revealTimer.stop()
             }
         }

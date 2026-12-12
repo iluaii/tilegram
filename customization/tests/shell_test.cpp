@@ -57,7 +57,11 @@ private Q_SLOTS:
 		QVERIFY(theme.open(QIODevice::ReadOnly));
 		QFile file(config.filePath("config.toml"));
 		QVERIFY(file.open(QIODevice::WriteOnly));
-		file.write(theme.readAll());
+		auto initialTheme = theme.readAll();
+		initialTheme.replace("size = 240", "size = 120");
+		initialTheme.replace("[tray.blocks.status]", "[tray.blocks.status]\nmin_width = 300");
+		initialTheme.replace("[tray.blocks.controls]", "[tray.blocks.controls]\nmargin = 3");
+		file.write(initialTheme);
 		file.write("\n[background]\nwidgets = []\n");
 		file.close();
 		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
@@ -124,8 +128,22 @@ private Q_SLOTS:
 		QVERIFY(controls->mapToItem(root, QPointF()).y() + controls->height() <= root->height());
 		QTRY_VERIFY(list->mapToItem(root, QPointF()).y() + list->height()
 			<= controls->mapToItem(root, QPointF()).y());
+		const auto narrowTray = root->findChild<QQuickItem*>("tray");
+		QVERIFY(narrowTray);
+		QTRY_COMPARE(narrowTray->width(), 120.0);
+		for (const auto &name : { "folders", "pinned", "chats", "status", "controls" }) {
+			const auto block = descendants(narrowTray, QString("trayBlock_") + name).value(0);
+			QVERIFY(block);
+			QTRY_VERIFY(block->mapToItem(narrowTray, QPointF()).x() >= 0
+				&& block->mapToItem(narrowTray, QPointF()).x() + block->width() <= narrowTray->width() + 0.5);
+		}
 		const auto cells = descendants(controls, "trayCell");
 		QCOMPARE(cells.size(), 4);
+		for (const auto cell : cells) {
+			QTRY_VERIFY(cell->mapToItem(controls, QPointF()).x() >= controls->property("padding").toReal() - 0.5
+				&& cell->mapToItem(controls, QPointF()).x() + cell->width()
+					<= controls->width() - controls->property("padding").toReal() + 0.5);
+		}
 		QVERIFY(qAbs(cells[0]->mapToItem(controls, QPointF()).y() - cells[3]->mapToItem(controls, QPointF()).y()) < 1);
 		const auto visibleCells = descendants(list, "trayCell");
 		QVERIFY(visibleCells.size() < 50);
@@ -295,6 +313,78 @@ private Q_SLOTS:
 		QCOMPARE(commands.last()[0].toString(), QString("folder"));
 		QCOMPARE(commands.last()[1].toStringList(), QStringList{ "11" });
 		QVERIFY(!api->property("folderMode").toBool());
+	}
+
+	void trayBlockKeepsWidgets() {
+		QTemporaryDir config;
+		QFile file(config.filePath("config.toml"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("[tray]\nedge = \"left\"\nsidebar = true\ncompact = false\n"
+			"[tray.layout]\nstart = [\"mixed\"]\n"
+			"[tray.blocks.mixed]\nitems = [\"pinned\", \"widget:clock\", \"chats\"]\n"
+			"orientation = \"column\"\n[background]\nwidgets = []\n");
+		file.close();
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		shell.resize(800, 500);
+		shell.show();
+		QTRY_VERIFY(shell.ready());
+		shell.setChats({ Chat(0), Chat(1), Chat(3), Chat(4) });
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view && view->rootObject());
+		const auto findWidget = [view] {
+			QList<QQuickItem*> pending{ view->rootObject() };
+			while (!pending.isEmpty()) {
+				const auto item = pending.takeFirst();
+				if (item->objectName() == "trayWidget_clock") return item;
+				pending.append(item->childItems());
+			}
+			return static_cast<QQuickItem*>(nullptr);
+		};
+		QTRY_VERIFY(findWidget());
+		QPointer<QQuickItem> widget = findWidget();
+		shell.setChats({ Chat(2), Chat(5), Chat(6), Chat(7), Chat(8) });
+		QTRY_VERIFY(findWidget());
+		QVERIFY(widget);
+		QCOMPARE(findWidget(), widget.data());
+	}
+
+	void trayAutohideFadeReversal() {
+		QTemporaryDir config;
+		QFile file(config.filePath("config.toml"));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("[tray]\nedge = \"left\"\n"
+			"[tray.autohide]\nenabled = true\nanimation = \"slide_fade\"\n"
+			"curve = \"linear\"\nduration_ms = 400\nreveal_delay_ms = 0\nhide_delay_ms = 10000\n"
+			"[background]\nwidgets = []\n");
+		file.close();
+		Tilegram::Shell shell(nullptr, config.path(), QDir::currentPath());
+		shell.resize(800, 500);
+		shell.show();
+		QTRY_VERIFY(shell.ready());
+		const auto view = shell.findChild<QQuickWidget*>();
+		QVERIFY(view && view->rootObject());
+		const auto root = view->rootObject();
+		const auto layer = root->findChild<QQuickItem*>("autohideTrayLayer");
+		QVERIFY(layer);
+		QQuickWidget *overlay = nullptr;
+		for (const auto widget : shell.findChildren<QQuickWidget*>()) {
+			if (widget->testAttribute(Qt::WA_AlwaysStackOnTop)) overlay = widget;
+		}
+		QVERIFY(overlay);
+		shell.dispatch("tray_toggle");
+		QTRY_VERIFY(root->property("revealProgress").toReal() > 0.99);
+		QTest::mouseMove(overlay, QPoint(400, 250));
+		shell.dispatch("tray_toggle");
+		QTRY_VERIFY(root->property("revealProgress").toReal() < 0.8);
+		const auto before = root->property("revealProgress").toReal();
+		QVERIFY(before > 0);
+		QVERIFY(qAbs(layer->opacity() - before) < 0.03);
+		QTest::mouseMove(overlay, QPoint(1, 250));
+		QTRY_VERIFY(root->property("revealed").toBool());
+		const auto after = root->property("revealProgress").toReal();
+		QVERIFY(qAbs(after - before) < 0.3);
+		QTRY_VERIFY(root->property("revealProgress").toReal() > 0.99);
+		QVERIFY(qAbs(layer->opacity() - 1.) < 0.01);
 	}
 
 	void trayAutohide() {

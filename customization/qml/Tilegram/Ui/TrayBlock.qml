@@ -23,6 +23,17 @@ Item {
     implicitHeight: (useList ? Math.max(avatarSizeHint, Math.min(list.contentHeight, options.max_height ?? 400)) : grid.implicitHeight) + 2 * padding + titleHeight
     readonly property int avatarSizeHint: (options.avatar_size ?? tilegram.config.tray.avatar_size) + 2 * style.item_padding
 
+    Behavior on implicitWidth {
+        enabled: block.initialized
+        NumberAnimation { duration: tilegram.config.animation.duration_ms; easing.type: Easing.BezierSpline; easing.bezierCurve: tilegram.config.animation.bezier.concat([1, 1]) }
+    }
+    Behavior on implicitHeight {
+        enabled: block.initialized && !block.options.stretch
+        NumberAnimation { duration: tilegram.config.animation.duration_ms; easing.type: Easing.BezierSpline; easing.bezierCurve: tilegram.config.animation.bezier.concat([1, 1]) }
+    }
+    property bool initialized: false
+    Component.onCompleted: initialized = true
+
     Rectangle {
         anchors.fill: parent
         visible: block.options.background !== false
@@ -59,7 +70,8 @@ Item {
 
         GridLayout {
             id: grid
-            width: block.sidebar && block.orientation !== "row" ? viewport.width : implicitWidth
+            width: block.orientation === "row" && !block.scrollable ? viewport.width
+                : block.sidebar && block.orientation !== "row" ? viewport.width : implicitWidth
             height: implicitHeight
             x: width >= viewport.width ? 0 : block.alignment === "end" ? viewport.width - width
                 : block.alignment === "center" ? (viewport.width - width) / 2 : 0
@@ -76,12 +88,14 @@ Item {
                 model: block.useList ? null : tilegram.trayBlockModel(block.blockName)
                 delegate: TrayCell {
                     vertical: block.vertical
+                    clip: block.orientation === "row" && !block.scrollable
                     sidebar: block.sidebar && block.orientation === "column"
                     stretch: sidebar
                     style: block.style
                     avatarSize: block.options.avatar_size === undefined
                         ? tilegram.config.tray.avatar_size : block.options.avatar_size
-                    Layout.minimumWidth: sidebar ? 0 : implicitWidth
+                    Layout.minimumWidth: sidebar || (block.orientation === "row" && !block.scrollable) ? 0 : implicitWidth
+                    Layout.fillWidth: block.orientation === "row" && !block.scrollable ? true : sidebar
                 }
             }
         }
@@ -122,6 +136,9 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         interactive: false
         clip: true
+        add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: tilegram.config.animation.duration_ms } }
+        remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: tilegram.config.animation.duration_ms } }
+        displaced: Transition { NumberAnimation { properties: "x,y"; duration: tilegram.config.animation.duration_ms; easing.type: Easing.BezierSpline; easing.bezierCurve: tilegram.config.animation.bezier.concat([1, 1]) } }
         delegate: TrayCell {
             width: block.sidebar ? ListView.view.width : implicitWidth
             x: block.sidebar || block.alignment === "start" ? 0

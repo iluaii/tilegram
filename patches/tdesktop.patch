@@ -12102,10 +12102,10 @@ index 3485bb06ca..558ccdbcf6 100644
  		.targetSection = NotificationsId(),
 diff --git a/Telegram/SourceFiles/tilegram/config.cpp b/Telegram/SourceFiles/tilegram/config.cpp
 new file mode 100644
-index 0000000..b5c8be1
+index 0000000..f3c1124
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/config.cpp
-@@ -0,0 +1,1905 @@
+@@ -0,0 +1,1914 @@
 +#include "tilegram/config.h"
 +
 +#include <QtCore/QSet>
@@ -13036,14 +13036,15 @@ index 0000000..b5c8be1
 +		const auto hide = table(tray, path, u"autohide"_s);
 +		known(hide, hidePath, { u"enabled"_s, u"mode"_s, u"trigger_size"_s,
 +			u"reveal_delay_ms"_s, u"hide_delay_ms"_s, u"animation"_s,
-+			u"duration_ms"_s, u"keep_open_on_hover"_s,
++			u"duration_ms"_s, u"curve"_s, u"keep_open_on_hover"_s,
 +			u"keep_open_on_drawer"_s, u"reveal_on_navigation"_s });
 +		for (const auto &key : { u"enabled"_s, u"keep_open_on_hover"_s,
 +			u"keep_open_on_drawer"_s, u"reveal_on_navigation"_s }) {
 +			boolean(hide, hidePath, key);
 +		}
 +		choice(hide, hidePath, u"mode"_s, { u"overlay"_s, u"reserve"_s });
-+		choice(hide, hidePath, u"animation"_s, { u"slide"_s, u"none"_s });
++		choice(hide, hidePath, u"animation"_s, { u"slide"_s, u"slide_fade"_s, u"none"_s });
++		string(hide, hidePath, u"curve"_s);
 +		integer(hide, hidePath, u"trigger_size"_s, 1, 100);
 +		integer(hide, hidePath, u"reveal_delay_ms"_s, 0, 5000);
 +		integer(hide, hidePath, u"hide_delay_ms"_s, 0, 10000);
@@ -13361,6 +13362,14 @@ index 0000000..b5c8be1
 +			}
 +			return curves.value(name);
 +		};
++
++		// Resolve autohide with the same built-in and custom curve registry.
++		auto tray = _root.value(u"tray"_s).toMap();
++		auto hide = tray.value(u"autohide"_s).toMap();
++		hide.insert(u"bezier"_s, bezier(u"tray.autohide.curve"_s,
++			string(hide, u"tray.autohide"_s, u"curve"_s)));
++		tray.insert(u"autohide"_s, hide);
++		_root.insert(u"tray"_s, tray);
 +
 +		const auto duration = integer(animation, path, u"duration_ms"_s, 0, 5000);
 +		const auto curve = string(animation, path, u"curve"_s);
@@ -18621,10 +18630,10 @@ index 0000000000..36b005a6ce
 +} // namespace Settings
 diff --git a/Telegram/SourceFiles/tilegram/shell.cpp b/Telegram/SourceFiles/tilegram/shell.cpp
 new file mode 100644
-index 0000000..7e0aa60
+index 0000000..54c8d40
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/shell.cpp
-@@ -0,0 +1,2469 @@
+@@ -0,0 +1,2532 @@
 +#include "tilegram/shell.h"
 +#include "tilegram/theme_transition.h"
 +
@@ -18711,6 +18720,69 @@ index 0000000..7e0aa60
 +			endInsertRows();
 +		}
 +		return true;
++	}
++	// Keep non-chat cells alive when the current folder changes. Each static
++	// cell anchors the dynamic chat/folder ranges on either side of it.
++	void replaceTray(const QVariantList &next) {
++		if (rows == next) return;
++		const auto identity = [](const QVariant &entry) {
++			const auto map = entry.toMap();
++			const auto kind = map.value(u"kind"_s).toString();
++			const auto item = map.value(u"item"_s).toMap();
++			return kind + u"\n"_s + item.value(kind == u"widget"_s
++				? u"name"_s : u"id"_s).toString();
++		};
++		const auto anchors = [](const QVariantList &list) {
++			auto result = QList<int>();
++			for (auto i = 0; i != list.size(); ++i) {
++				const auto kind = list[i].toMap().value(u"kind"_s).toString();
++				if (kind != u"chat" && kind != u"folder") result.push_back(i);
++			}
++			return result;
++		};
++		const auto before = anchors(rows), after = anchors(next);
++		if (before.size() != after.size()) { replace(next); return; }
++		for (auto i = 0; i != before.size(); ++i) {
++			if (identity(rows[before[i]]) != identity(next[after[i]])) {
++				replace(next);
++				return;
++			}
++		}
++		for (auto segment = int(before.size()); segment >= 0; --segment) {
++			const auto oldStart = segment ? before[segment - 1] + 1 : 0;
++			const auto newStart = segment ? after[segment - 1] + 1 : 0;
++			const auto oldEnd = segment < before.size() ? before[segment] : int(rows.size());
++			const auto newEnd = segment < after.size() ? after[segment] : int(next.size());
++			auto prefix = 0;
++			while (oldStart + prefix < oldEnd && newStart + prefix < newEnd
++				&& identity(rows[oldStart + prefix]) == identity(next[newStart + prefix])) {
++				set(oldStart + prefix, next[newStart + prefix]);
++				++prefix;
++			}
++			auto suffix = 0;
++			while (oldEnd - suffix > oldStart + prefix && newEnd - suffix > newStart + prefix
++				&& identity(rows[oldEnd - suffix - 1]) == identity(next[newEnd - suffix - 1])) {
++				++suffix;
++			}
++			const auto remove = oldEnd - oldStart - prefix - suffix;
++			const auto insert = newEnd - newStart - prefix - suffix;
++			const auto at = oldStart + prefix;
++			if (remove) {
++				beginRemoveRows({}, at, at + remove - 1);
++				rows.remove(at, remove);
++				endRemoveRows();
++			}
++			if (insert) {
++				beginInsertRows({}, at, at + insert - 1);
++				rows.insert(at, insert, QVariant());
++				std::copy_n(next.cbegin() + newStart + prefix, insert, rows.begin() + at);
++				endInsertRows();
++			}
++			for (auto i = 0; i != suffix; ++i) {
++				set(at + insert + i, next[newEnd - suffix + i]);
++			}
++			if (segment) set(before[segment - 1], next[after[segment - 1]]);
++		}
 +	}
 +	bool set(int i, const QVariant &value) {
 +		if (i < 0 || i >= rows.size() || rows.at(i) == value) {
@@ -18968,7 +19040,7 @@ index 0000000..7e0aa60
 +		const auto blocks = trayConfig.value(u"blocks"_s).toMap();
 +		for (auto i = blocks.cbegin(); i != blocks.cend(); ++i) {
 +			auto model = static_cast<Rows*>(trayBlockModel(i.key()));
-+			model->replace(trayItems(i.value().toMap().value(u"items"_s).toStringList(), true));
++			model->replaceTray(trayItems(i.value().toMap().value(u"items"_s).toStringList(), true));
 +		}
 +	}
 +

@@ -274,8 +274,12 @@ Item {
                     sourceComponent: spacer ? null : blockComponent
                     Layout.fillWidth: tray.vertical ? (spacer || opts.width === undefined) : (spacer ? !tray.blockStretches : !!opts.stretch)
                     Layout.fillHeight: !tray.vertical ? (spacer || opts.height === undefined) : (spacer ? !tray.blockStretches : !!opts.stretch)
-                    Layout.minimumWidth: spacer ? 0 : (opts.min_width ?? ((opts.stretch && !tray.vertical) ? 0 : Math.min(implicitWidth, opts.max_width ?? Infinity)))
-                    Layout.minimumHeight: spacer ? 0 : (opts.min_height ?? ((opts.stretch && tray.vertical) ? 0 : Math.min(implicitHeight, opts.max_height ?? Infinity)))
+                    Layout.minimumWidth: spacer ? 0 : tray.vertical
+                        ? Math.min(opts.min_width ?? 0, Math.max(0, blocksLayout.width - 2 * (opts.margin || 0)))
+                        : (opts.min_width ?? (opts.stretch ? 0 : Math.min(implicitWidth, opts.max_width ?? Infinity)))
+                    Layout.minimumHeight: spacer ? 0 : !tray.vertical
+                        ? Math.min(opts.min_height ?? 0, Math.max(0, blocksLayout.height - 2 * (opts.margin || 0)))
+                        : (opts.min_height ?? (opts.stretch ? 0 : Math.min(implicitHeight, opts.max_height ?? Infinity)))
                     Layout.maximumWidth: spacer ? Infinity : (opts.max_width ?? Infinity)
                     Layout.maximumHeight: spacer ? Infinity : (opts.max_height ?? Infinity)
                     Layout.preferredWidth: spacer ? 0 : (opts.width ?? implicitWidth)

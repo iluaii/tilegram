@@ -186,6 +186,7 @@ Item {
     Component {
         id: widget
         Item {
+            objectName: "trayWidget_" + cell.item.name
             readonly property url bar: tilegram.widgetUrl(cell.item.name, "bar")
             implicitWidth: bar.toString() !== "" ? barLoader.implicitWidth : letter.implicitWidth
             implicitHeight: Math.max(cell.avatarSize * 0.7,
