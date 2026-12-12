@@ -238,7 +238,8 @@ align = "center"
 visible_chats = 10
 # Number of rows (horizontal tray) or columns (vertical tray).
 lanes = 1
-# Items in the Chats and Folders modes, in order.
+# Items in the Chats and Folders modes, in order. Add "folders" to chats
+# to show all folder buttons alongside chats without switching modes.
 # Also available: spacer, divider, gap (ends an island when
 # tray.style.islands is on), settings, list (Telegram's chat list), theme
 # (the theme menu), mode, desks (Tilegram desk numbers, unfinished) and

@@ -12102,10 +12102,10 @@ index 3485bb06ca..558ccdbcf6 100644
  		.targetSection = NotificationsId(),
 diff --git a/Telegram/SourceFiles/tilegram/config.cpp b/Telegram/SourceFiles/tilegram/config.cpp
 new file mode 100644
-index 0000000..e809fe6
+index 0000000..3d2579b
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/config.cpp
-@@ -0,0 +1,1807 @@
+@@ -0,0 +1,1808 @@
 +#include "tilegram/config.h"
 +
 +#include <QtCore/QDir>
@@ -13105,6 +13105,7 @@ index 0000000..e809fe6
 +		const auto value = tray.value(key);
 +		const auto list = value.toList();
 +		auto allowed = required;
++		if (key == u"chats"_s) allowed.push_back(u"folders"_s);
 +		allowed.append({
 +			u"spacer"_s,
 +			u"divider"_s,
@@ -17427,10 +17428,10 @@ index 0000000000..ff2cdd2a6f
 +} // namespace Tilegram
 diff --git a/Telegram/SourceFiles/tilegram/settings_section.cpp b/Telegram/SourceFiles/tilegram/settings_section.cpp
 new file mode 100644
-index 0000000000..737a7459b8
+index 0000000..2670811
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/settings_section.cpp
-@@ -0,0 +1,1055 @@
+@@ -0,0 +1,1062 @@
 +#include "tilegram/settings_section.h"
 +
 +#include "tilegram/config.h"
@@ -18184,11 +18185,15 @@ index 0000000000..737a7459b8
 +	}
 +	auto candidates = QStringList{
 +		u"divider"_q,
++		u"gap"_q,
++		u"list"_q,
++		u"theme"_q,
 +		u"spacer"_q,
 +		u"desks"_q,
 +		u"settings"_q,
 +		u"mode"_q,
 +	};
++	if (key == u"tray.chats"_q) candidates.push_front(u"folders"_q);
 +	for (const auto &name : shell->widgetNames()) {
 +		candidates.push_back(u"widget:"_q + name);
 +	}
@@ -18204,6 +18209,9 @@ index 0000000000..737a7459b8
 +			{ u"chats"_q, u"Chats"_q },
 +			{ u"folders"_q, u"Folders"_q },
 +			{ u"divider"_q, u"Divider"_q },
++			{ u"gap"_q, u"Island gap"_q },
++			{ u"list"_q, u"Chat list button"_q },
++			{ u"theme"_q, u"Theme menu button"_q },
 +			{ u"spacer"_q, u"Spacer"_q },
 +			{ u"desks"_q, u"Desk numbers (unfinished)"_q },
 +			{ u"settings"_q, u"Settings button"_q },
@@ -18516,10 +18524,10 @@ index 0000000000..36b005a6ce
 +} // namespace Settings
 diff --git a/Telegram/SourceFiles/tilegram/shell.cpp b/Telegram/SourceFiles/tilegram/shell.cpp
 new file mode 100644
-index 0000000..f49966a
+index 0000000..7b4aead
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/shell.cpp
-@@ -0,0 +1,2440 @@
+@@ -0,0 +1,2443 @@
 +#include "tilegram/shell.h"
 +#include "tilegram/theme_transition.h"
 +
@@ -18802,7 +18810,6 @@ index 0000000..f49966a
 +		const auto key = folderMode ? u"folders"_s : u"chats"_s;
 +		const auto order = config.value(u"tray"_s).toMap().value(
 +			key).toStringList();
-+		const auto &source = folderMode ? folders : chats.rows;
 +		auto next = QVariantList();
 +		for (const auto &kind : order) {
 +			if (kind.startsWith(u"widget:"_s)) {
@@ -18817,22 +18824,26 @@ index 0000000..f49966a
 +				next.push_back(QVariantMap{ { u"kind"_s, kind } });
 +				continue;
 +			}
-+			const auto end = std::min(
++			const auto isFolder = (kind == u"folders"_s);
++			const auto &source = isFolder ? folders : chats.rows;
++			// The extra folder list is independent of the chat window.
++			const auto begin = (isFolder && !folderMode) ? 0 : firstVisible;
++			const auto end = (isFolder && !folderMode) ? int(source.size()) : std::min(
 +				int(source.size()),
-+				firstVisible + std::min(visibleChats(), int(source.size()) - firstVisible));
-+			for (auto i = firstVisible; i < end; ++i) {
++				begin + std::min(visibleChats(), int(source.size()) - begin));
++			for (auto i = begin; i < end; ++i) {
 +				auto row = source.at(i).toMap();
 +				const auto pinned = row.value(u"pinned"_s).toBool();
-+				if (!folderMode && pinned != (kind == u"pinned")) {
++				if (!isFolder && pinned != (kind == u"pinned")) {
 +					continue;
 +				}
 +				// The place of the chat in the shown window: the arrows
 +				// in the tray mark its ends.
-+				row.insert(u"window_index"_s, i - firstVisible);
-+				row.insert(u"has_before"_s, i == firstVisible && firstVisible > 0);
++				row.insert(u"window_index"_s, i - begin);
++				row.insert(u"has_before"_s, i == begin && begin > 0);
 +				row.insert(u"has_after"_s, i == end - 1 && end < source.size());
 +				next.push_back(QVariantMap{
-+					{ u"kind"_s, folderMode ? u"folder"_s : u"chat"_s },
++					{ u"kind"_s, isFolder ? u"folder"_s : u"chat"_s },
 +					{ u"item"_s, row },
 +				});
 +			}
@@ -19873,7 +19884,7 @@ index 0000000..f49966a
 +	auto &model = _state->model;
 +	model.baseFolders = std::move(folders);
 +	applyTray(model.folderMode, model.selection, model.firstSlot);
-+	if (model.refreshFolders() && model.folderMode) {
++	if (model.refreshFolders()) {
 +		model.updateTray();
 +	}
 +}

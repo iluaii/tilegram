@@ -188,6 +188,21 @@ The `tray_toggle` command toggles it manually and can be bound in `[binds]`.
 These settings reload with the rest of the config. Custom shells keep their own
 layout and can implement their own handling of the `trayAction` signal.
 
+The `[tray]` arrays `chats` and `folders` control the items and their order
+in each mode. In Tilegram settings, **Tray → Items in chats mode** and
+**Items in folders mode** let you show or hide buttons and widgets. To keep
+folder selection visible beside chats, enable **Folders** in the chats-mode
+list or add it to the array, for example:
+
+```toml
+[tray]
+chats = ["folders", "gap", "pinned", "divider", "chats", "gap", "list", "theme", "settings", "mode"]
+```
+
+All folders appear in this extra list; scrolling and keyboard slots still
+operate on chats in chats mode. Folder buttons select the corresponding folder.
+Existing configurations retain their original layout.
+
 For a full-width chat sidebar, select the `wide-sidebar` theme in the theme
 menu or include its TOML file from your config using an absolute path or a path
 relative to that config file. It uses the same

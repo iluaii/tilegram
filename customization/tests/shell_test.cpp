@@ -410,11 +410,34 @@ private Q_SLOTS:
 		QCOMPARE(chatItems()[10].value("slot").toInt(), -1);
 		QCOMPARE(chatItems().last().value("id").toString(), QString("16"));
 
+		// Folder buttons may coexist with chats and stay independent of the chat window.
+		QVERIFY(write("[tray]\nvisible_chats = 16\nchats = [\"folders\", \"pinned\", \"chats\"]\n[background]\nwidgets = []\n"));
+		shell.reload();
+		QVariantList folders;
+		for (auto i = 0; i < 20; ++i) {
+			folders.push_back(QVariantMap{ { "id", i }, { "name", QString::number(i) } });
+		}
+		shell.setFolders(folders);
+		const auto folderCount = [&] {
+			auto count = 0;
+			for (auto i = 0; i != tray->rowCount(); ++i) {
+				const auto entry = tray->data(tray->index(i, 0), Qt::UserRole).toMap();
+				if (entry.value("kind").toString() == "folder") ++count;
+			}
+			return count;
+		};
+		QCOMPARE(folderCount(), 20);
+		QCOMPARE(chatItems().size(), 16);
+		folders.removeLast();
+		shell.setFolders(folders);
+		QCOMPARE(folderCount(), 19);
+
 		// The window moves through the list and stops on the last 16.
 		for (auto i = 0; i < 100; ++i) {
 			shell.dispatch("tray_scroll next");
 		}
 		QCOMPARE(chatItems().size(), 16);
+		QCOMPARE(folderCount(), 19);
 		QCOMPARE(chatItems().first().value("id").toString(), QString("25"));
 		QCOMPARE(chatItems().last().value("id").toString(), QString("40"));
 
