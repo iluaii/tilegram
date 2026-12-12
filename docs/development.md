@@ -44,7 +44,7 @@ cmake --build tdesktop/out/customization
 ctest --test-dir tdesktop/out/customization --output-on-failure
 ```
 
-On 2,000 chats the tests check how many tray rows and images update when a counter or photo changes, as well as errors with line numbers, `source`, variables, binds, QML reloads, the workspace, widgets, toasts and key handling. More on the preview in the README, section Preview.
+On 2,000 chats the tests check how many tray rows and images update when a counter or photo changes, how many chats the tray shows (`visible_chats`) and that its items and islands stay inside it, as well as errors with line numbers, `source`, variables, binds, QML reloads, the workspace, widgets, toasts and key handling. More on the preview in the README, section Preview.
 
 ## Building the client
 

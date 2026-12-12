@@ -40,6 +40,12 @@ private Q_SLOTS:
 		const auto &values = result.config->values;
 		QCOMPARE(values["chat"].toMap()["focus"].toString(), QString("#7aa2f7"));
 		QCOMPARE(values["tray"].toMap()["style"].toMap()["fill"].toString(), QString("#e6131519"));
+		const auto tray = values["tray"].toMap();
+		QCOMPARE(tray["visible_chats"].toLongLong(), 10);
+		QCOMPARE(tray["align"].toString(), QString("center"));
+		const auto style = tray["style"].toMap();
+		QCOMPARE(style["padding"].toLongLong(), 6);
+		QCOMPARE(style["island_gap"].toLongLong(), 8);
 		QVERIFY(!values.contains("binds"));
 		QCOMPARE(Command(*result.config, QKeySequence(Qt::ALT | Qt::Key_Left)), QString("focus l"));
 		QCOMPARE(Command(*result.config, QKeySequence(Qt::ALT | Qt::Key_Q)), QString("close"));
@@ -50,6 +56,26 @@ private Q_SLOTS:
 		const auto move = values["mouse"].toMap()["move"].toMap();
 		QCOMPARE(move["modifiers"].toInt(), int(Qt::AltModifier));
 		QCOMPARE(move["button"].toInt(), int(Qt::LeftButton));
+	}
+
+	void modularTray() {
+		QTemporaryDir dir;
+		const auto user = Write(dir, "config.toml",
+			"[tray.layout]\nstart = [\"folders\"]\ncenter = [\"chats\"]\n"
+			"[tray.blocks.folders]\nitems = [\"folders\"]\norientation = \"row\"\n"
+			"[tray.blocks.chats]\nitems = [\"chats\", \"widget:clock\"]\n"
+			"stretch = true\nscroll = true\nfill = \"surface\"\n");
+		auto result = Tilegram::LoadConfig(Defaults(), user);
+		QVERIFY2(result.config, qPrintable(result.error));
+		const auto blocks = result.config->values["tray"].toMap()["blocks"].toMap();
+		QCOMPARE(blocks["chats"].toMap()["fill"].toString(), QString("#e6131519"));
+		Write(dir, "config.toml", "[tray.layout]\nstart = [\"missing\"]\n");
+		QVERIFY(!Tilegram::LoadConfig(Defaults(), user).config);
+		Write(dir, "config.toml", "[tray.layout]\nstart = [\"a\", \"a\"]\n"
+			"[tray.blocks.a]\nitems = [\"chats\"]\n");
+		QVERIFY(!Tilegram::LoadConfig(Defaults(), user).config);
+		Write(dir, "config.toml", "[tray.blocks.a]\nitems = [\"invalid\"]\n");
+		QVERIFY(!Tilegram::LoadConfig(Defaults(), user).config);
 	}
 
 	void tabBinds() {
@@ -116,6 +142,78 @@ private Q_SLOTS:
 			}) {
 			user = Write(dir, "config.toml", bad);
 			QVERIFY2(!Tilegram::LoadConfig(Defaults(), user).config, bad.constData());
+		}
+	}
+
+	// [tray] visible_chats and the layout keys around it.
+	void trayLayout() {
+		QTemporaryDir dir;
+		auto user = Write(dir, "config.toml",
+			"[tray]\nvisible_chats = 16\nalign = \"end\"\n"
+			"[tray.style]\npadding = 2\nisland_gap = 20\n");
+		auto result = Tilegram::LoadConfig(Defaults(), user);
+		QVERIFY2(result.config, qPrintable(result.error));
+		const auto tray = result.config->values["tray"].toMap();
+		QCOMPARE(tray["visible_chats"].toLongLong(), 16);
+		QCOMPARE(tray["align"].toString(), QString("end"));
+		const auto style = tray["style"].toMap();
+		QCOMPARE(style["padding"].toLongLong(), 2);
+		QCOMPARE(style["island_gap"].toLongLong(), 20);
+
+		for (const auto &bad : {
+				QByteArray("[tray]\nvisible_chats = 0\n"),
+				QByteArray("[tray]\nlanes = 0\n"),
+				QByteArray("[tray.style]\nitem_alignment = \"middle\"\n"),
+				QByteArray("[tray.style]\nindicator_width = -1\n"),
+				QByteArray("[tray]\nalign = \"middle\"\n"),
+				QByteArray("[tray.style]\npadding = 41\n"),
+				QByteArray("[tray.style]\nisland_gap = -1\n"),
+			}) {
+			user = Write(dir, "config.toml", bad);
+			QVERIFY2(!Tilegram::LoadConfig(Defaults(), user).config, bad.constData());
+		}
+	}
+
+	void traySidebar() {
+		QTemporaryDir dir;
+		const auto user = Write(dir, "config.toml", "[tray]\nsidebar = true\nresizable = true\n"
+			"[tray.style]\nsize = 240\nname_max_width = 0\nname_font_size = 15\nname_weight = 600\ncontent_spacing = 8\n");
+		auto result = Tilegram::LoadConfig(Defaults(), user);
+		QVERIFY2(result.config, qPrintable(result.error));
+		const auto tray = result.config->values["tray"].toMap();
+		QVERIFY(tray["sidebar"].toBool());
+		QVERIFY(tray["resizable"].toBool());
+		QCOMPARE(tray["style"].toMap()["name_weight"].toInt(), 600);
+		for (const auto &bad : { QByteArray("name_max_width = -1"), QByteArray("name_weight = 99"),
+				QByteArray("name_font_size = -1"), QByteArray("content_spacing = 65") }) {
+			const auto path = Write(dir, "config.toml", QByteArray("[tray.style]\n") + bad + "\n");
+			QVERIFY2(!Tilegram::LoadConfig(Defaults(), path).config, bad.constData());
+		}
+	}
+
+	void trayAutohide() {
+		QTemporaryDir dir;
+		auto result = Tilegram::LoadConfig(Defaults(), QString());
+		QVERIFY2(result.config, qPrintable(result.error));
+		const auto defaults = result.config->values["tray"].toMap()["autohide"].toMap();
+		QCOMPARE(defaults["enabled"].toBool(), false);
+		QCOMPARE(defaults["mode"].toString(), QString("overlay"));
+		QCOMPARE(defaults["trigger_size"].toInt(), 3);
+		QCOMPARE(defaults["curve"].toString(), QString("out_cubic"));
+		QCOMPARE(defaults["bezier"].toList().size(), 4);
+		const auto user = Write(dir, "config.toml", "[tray.autohide]\nenabled = true\nmode = \"reserve\"\n");
+		result = Tilegram::LoadConfig(Defaults(), user);
+		QVERIFY2(result.config, qPrintable(result.error));
+		QCOMPARE(result.config->values["tray"].toMap()["autohide"].toMap()["mode"].toString(), QString("reserve"));
+		const auto custom = Write(dir, "config.toml", "[tray.autohide]\nanimation = \"slide_fade\"\ncurve = \"soft\"\n"
+			"[animation.curves]\nsoft = [0.1, 0.2, 0.3, 0.4]\n");
+		result = Tilegram::LoadConfig(Defaults(), custom);
+		QVERIFY2(result.config, qPrintable(result.error));
+		QCOMPARE(result.config->values["tray"].toMap()["autohide"].toMap()["bezier"].toList()[0].toDouble(), 0.1);
+		for (const auto &bad : { QByteArray("curve = \"missing\""), QByteArray("mode = \"float\""), QByteArray("trigger_size = 0"),
+				QByteArray("duration_ms = -1"), QByteArray("enabled = 1"), QByteArray("animation = \"spin\"") }) {
+			const auto path = Write(dir, "config.toml", QByteArray("[tray.autohide]\n") + bad + "\n");
+			QVERIFY2(!Tilegram::LoadConfig(Defaults(), path).config, bad.constData());
 		}
 	}
 
