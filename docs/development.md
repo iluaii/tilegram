@@ -7,6 +7,7 @@ There's no copy of Telegram Desktop here — only what Tilegram changes in it:
 - `TDESKTOP_VERSION` — the Telegram Desktop tag Tilegram is built on (now `v7.5.2`); the scripts read it from there;
 - `patches/tdesktop.patch` — all tdesktop changes against that tag, including Tilegram's code in `Telegram/SourceFiles/tilegram/` and `Telegram/cmake/tilegram.cmake`;
 - `patches/lib_ui.patch` — a change to the `Telegram/lib_ui` submodule against the revision pinned by that tag;
+- `patches/tg_owt.patch` — a fix to Telegram's WebRTC (tg_owt), applied by `build-webrtc.sh` on top of the revision Telegram's build uses: camera enumeration leaked a file descriptor for every V4L2 node without video capture (a webcam's metadata node, for one);
 - `customization/` — the built-in QML shell, `defaults.toml`, themes, widgets, examples, the preview and tests.
 
 `./fetch-source.sh` clones that tag of tdesktop into `tdesktop/void-build` (the `tdesktop/` folder is in `.gitignore`) and applies the patches. Changes to tdesktop are made there: commit them in `tdesktop/void-build`, then `./export-patches.sh` updates `patches/`, and you commit those here. Moving to a newer Telegram Desktop: [updating.md](updating.md).

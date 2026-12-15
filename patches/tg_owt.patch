@@ -1,0 +1,12 @@
+diff --git a/src/modules/video_capture/linux/device_info_v4l2.cc b/src/modules/video_capture/linux/device_info_v4l2.cc
+index b38b66e..4a498ac 100644
+--- a/src/modules/video_capture/linux/device_info_v4l2.cc
++++ b/src/modules/video_capture/linux/device_info_v4l2.cc
+@@ -181,6 +181,7 @@ int32_t DeviceInfoV4l2::CreateCapabilityMap(const char* deviceUniqueIdUTF8) {
+     if (ioctl(fd, VIDIOC_QUERYCAP, &cap) == 0) {
+       // skip devices without video capture capability
+       if (!(cap.device_caps & V4L2_CAP_VIDEO_CAPTURE)) {
++        close(fd);
+         continue;
+       }
+ 
