@@ -49,8 +49,9 @@ Item {
         : kind === "spacer" ? 12
         : kind === "gap" ? (vertical ? gapSize : 1)
         : body.implicitHeight + 8
+    // In a tray that spans its whole edge, items fill it across.
     Layout.fillWidth: vertical ? stretch && !line : kind === "spacer" && stretch
-    Layout.fillHeight: kind === "spacer" && stretch && vertical
+    Layout.fillHeight: vertical && kind === "spacer" && stretch
     Layout.alignment: Qt.AlignCenter
     visible: !deskless
 
@@ -182,8 +183,13 @@ Item {
                 id: barLoader
                 anchors.centerIn: parent
                 source: parent.bar
-                onLoaded: if ("options" in item)
-                    item.options = Qt.binding(() => (tilegram.config.widgets || {})[cell.item.name] || ({}))
+                onLoaded: {
+                    if ("options" in item)
+                        item.options = Qt.binding(() => (tilegram.config.widgets || {})[cell.item.name] || ({}))
+                    // A widget may show a different look along a vertical tray.
+                    if ("vertical" in item)
+                        item.vertical = Qt.binding(() => cell.vertical)
+                }
             }
             Text {
                 id: letter

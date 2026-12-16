@@ -12102,10 +12102,10 @@ index 3485bb06ca..558ccdbcf6 100644
  		.targetSection = NotificationsId(),
 diff --git a/Telegram/SourceFiles/tilegram/config.cpp b/Telegram/SourceFiles/tilegram/config.cpp
 new file mode 100644
-index 0000000000..b00764976c
+index 0000000000..0b4dab47ef
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/config.cpp
-@@ -0,0 +1,1753 @@
+@@ -0,0 +1,1766 @@
 +#include "tilegram/config.h"
 +
 +#include <QtCore/QDir>
@@ -12997,6 +12997,8 @@ index 0000000000..b00764976c
 +			u"edge"_s,
 +			u"avatar_size"_s,
 +			u"compact"_s,
++			u"visible_chats"_s,
++			u"align"_s,
 +			u"chats"_s,
 +			u"folders"_s,
 +			u"style"_s,
@@ -13008,8 +13010,15 @@ index 0000000000..b00764976c
 +			u"left"_s,
 +			u"right"_s,
 +		});
++		choice(tray, path, u"align"_s, {
++			u"start"_s,
++			u"center"_s,
++			u"end"_s,
++		});
 +		integer(tray, path, u"avatar_size"_s, 16, 96);
 +		boolean(tray, path, u"compact"_s);
++		// Items shown at once, independent of the ten keyboard slots.
++		integer(tray, path, u"visible_chats"_s, kSlots, kVisibleChatsMax);
 +		order(tray, u"chats"_s, { u"pinned"_s, u"chats"_s });
 +		order(tray, u"folders"_s, { u"folders"_s });
 +
@@ -13021,6 +13030,8 @@ index 0000000000..b00764976c
 +			u"border_width"_s,
 +			u"radius"_s,
 +			u"spacing"_s,
++			u"padding"_s,
++			u"island_gap"_s,
 +			u"size"_s,
 +			u"item_radius"_s,
 +			u"badge_radius"_s,
@@ -13034,6 +13045,8 @@ index 0000000000..b00764976c
 +		integer(style, stylePath, u"border_width"_s, 0, 8);
 +		integer(style, stylePath, u"radius"_s, 0, 40);
 +		integer(style, stylePath, u"spacing"_s, 0, 32);
++		integer(style, stylePath, u"padding"_s, 0, 40);
++		integer(style, stylePath, u"island_gap"_s, 0, 64);
 +		integer(style, stylePath, u"size"_s, 16, 400);
 +		integer(style, stylePath, u"item_radius"_s, 0, 40);
 +		integer(style, stylePath, u"badge_radius"_s, 0, 40);
@@ -13861,10 +13874,10 @@ index 0000000000..b00764976c
 +} // namespace Tilegram
 diff --git a/Telegram/SourceFiles/tilegram/config.h b/Telegram/SourceFiles/tilegram/config.h
 new file mode 100644
-index 0000000000..15c3b3ed0e
+index 0000000000..da319f4f49
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/config.h
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,72 @@
 +#pragma once
 +
 +#include <QtCore/QString>
@@ -13886,6 +13899,11 @@ index 0000000000..15c3b3ed0e
 +	// As written in the config, with $variables substituted: "ALT, q".
 +	QString text;
 +};
++
++// The catch zone's number keys, $mod+1…0: the tray's keyboard slots.
++constexpr auto kSlots = 10;
++// How many chat or folder items the tray may show at once.
++constexpr auto kVisibleChatsMax = 64;
 +
 +struct Config {
 +	QVariantMap values;
@@ -17368,10 +17386,10 @@ index 0000000000..ff2cdd2a6f
 +} // namespace Tilegram
 diff --git a/Telegram/SourceFiles/tilegram/settings_section.cpp b/Telegram/SourceFiles/tilegram/settings_section.cpp
 new file mode 100644
-index 0000000000..ebddbc940f
+index 0000000000..737a7459b8
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/settings_section.cpp
-@@ -0,0 +1,1049 @@
+@@ -0,0 +1,1055 @@
 +#include "tilegram/settings_section.h"
 +
 +#include "tilegram/config.h"
@@ -18295,6 +18313,12 @@ index 0000000000..ebddbc940f
 +		{ u"right"_q, u"Right"_q },
 +	});
 +	builder.toggle(u"Compact"_q, u"tray.compact"_q);
++	builder.choice(u"Chats in the tray"_q, u"tray.visible_chats"_q, Numbers({ 10, 12, 16, 20, 24 }));
++	builder.choice(u"Items align"_q, u"tray.align"_q, {
++		{ u"start"_q, u"Start"_q },
++		{ u"center"_q, u"Center"_q },
++		{ u"end"_q, u"End"_q },
++	});
 +	builder.choice(u"Widget drawers open"_q, u"drawer.open"_q, {
 +		{ u"hover"_q, u"On hover"_q },
 +		{ u"click"_q, u"On click"_q },
@@ -18451,10 +18475,10 @@ index 0000000000..36b005a6ce
 +} // namespace Settings
 diff --git a/Telegram/SourceFiles/tilegram/shell.cpp b/Telegram/SourceFiles/tilegram/shell.cpp
 new file mode 100644
-index 0000000000..6643223818
+index 0000000000..9534ee7fd9
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/shell.cpp
-@@ -0,0 +1,2410 @@
+@@ -0,0 +1,2419 @@
 +#include "tilegram/shell.h"
 +#include "tilegram/theme_transition.h"
 +
@@ -18508,8 +18532,6 @@ index 0000000000..6643223818
 +namespace {
 +
 +using namespace Qt::Literals::StringLiterals;
-+
-+constexpr auto kSlots = 10;
 +
 +class Rows final : public QAbstractListModel {
 +public:
@@ -18702,6 +18724,15 @@ index 0000000000..6643223818
 +		const auto slot = index - firstSlot;
 +		return (slot >= 0 && slot < kSlots) ? (slot + 1) % kSlots : -1;
 +	}
++	// Chats or folders shown at once: [tray] visible_chats, ten unless changed.
++	int visibleChats() const {
++		return std::clamp(
++			config.value(u"tray"_s).toMap().value(
++				u"visible_chats"_s,
++				kSlots).toInt(),
++			int(kSlots),
++			int(kVisibleChatsMax));
++	}
 +	QVariantMap chatRow(int index) const {
 +		auto row = baseChats.value(index).toMap();
 +		row.insert(u"slot"_s, folderMode ? -1 : slotOf(index));
@@ -18746,7 +18777,9 @@ index 0000000000..6643223818
 +				next.push_back(QVariantMap{ { u"kind"_s, kind } });
 +				continue;
 +			}
-+			const auto end = std::min(int(source.size()), firstSlot + kSlots);
++			const auto end = std::min(
++				int(source.size()),
++				firstSlot + visibleChats());
 +			for (auto i = firstSlot; i < end; ++i) {
 +				const auto row = source.at(i).toMap();
 +				const auto pinned = row.value(u"pinned"_s).toBool();
@@ -20016,7 +20049,7 @@ index 0000000000..6643223818
 +		return;
 +	}
 +	auto touched = std::vector<int>{ model.selection, selection };
-+	for (auto i = 0; i != kSlots; ++i) {
++	for (auto i = 0; i != model.visibleChats(); ++i) {
 +		touched.push_back(model.firstSlot + i);
 +		touched.push_back(firstSlot + i);
 +	}
@@ -20100,7 +20133,7 @@ index 0000000000..6643223818
 +		const auto first = std::clamp(
 +			model.firstSlot + step,
 +			0,
-+			std::max(0, count - kSlots));
++			std::max(0, count - model.visibleChats()));
 +		const auto selection = std::clamp(
 +			model.selection,
 +			first,
