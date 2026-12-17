@@ -1,0 +1,24 @@
+# A resizable Zen-style sidebar with chat names and unread counts.
+[tray]
+edge = "left"
+sidebar = true
+resizable = true
+compact = false
+lanes = 1
+
+[tray.autohide]
+enabled = true
+mode = "overlay"
+
+[tray.style]
+size = 240
+name_max_width = 0
+content_spacing = 8
+
+[tray.tab]
+layout = "row"
+children = [
+    { layout = "overlay", children = ["avatar", { item = "slot", when = "hint" }] },
+    "name",
+    { item = "badge", when = "unread" },
+]

@@ -12102,12 +12102,13 @@ index 3485bb06ca..558ccdbcf6 100644
  		.targetSection = NotificationsId(),
 diff --git a/Telegram/SourceFiles/tilegram/config.cpp b/Telegram/SourceFiles/tilegram/config.cpp
 new file mode 100644
-index 0000000000..b00764976c
+index 0000000..f3c1124
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/config.cpp
-@@ -0,0 +1,1753 @@
+@@ -0,0 +1,1914 @@
 +#include "tilegram/config.h"
 +
++#include <QtCore/QSet>
 +#include <QtCore/QDir>
 +#include <QtCore/QFile>
 +#include <QtCore/QSaveFile>
@@ -12119,6 +12120,7 @@ index 0000000000..b00764976c
 +#include <toml++/toml.hpp>
 +
 +#include <algorithm>
++#include <limits>
 +
 +namespace Tilegram {
 +namespace {
@@ -12997,10 +12999,17 @@ index 0000000000..b00764976c
 +			u"edge"_s,
 +			u"avatar_size"_s,
 +			u"compact"_s,
++			u"sidebar"_s,
++			u"resizable"_s,
++			u"visible_chats"_s,
++			u"lanes"_s,
++			u"align"_s,
 +			u"chats"_s,
 +			u"folders"_s,
 +			u"style"_s,
++			u"autohide"_s,
 +			u"tab"_s,
++			u"layout"_s, u"blocks"_s,
 +		});
 +		choice(tray, path, u"edge"_s, {
 +			u"top"_s,
@@ -13008,10 +13017,38 @@ index 0000000000..b00764976c
 +			u"left"_s,
 +			u"right"_s,
 +		});
++		choice(tray, path, u"align"_s, {
++			u"start"_s,
++			u"center"_s,
++			u"end"_s,
++		});
 +		integer(tray, path, u"avatar_size"_s, 16, 96);
 +		boolean(tray, path, u"compact"_s);
++		boolean(tray, path, u"sidebar"_s);
++		boolean(tray, path, u"resizable"_s);
++		// Items shown at once, independent of the ten keyboard slots.
++		integer(tray, path, u"visible_chats"_s, 1, std::numeric_limits<int>::max());
++		integer(tray, path, u"lanes"_s, 1, 32);
 +		order(tray, u"chats"_s, { u"pinned"_s, u"chats"_s });
 +		order(tray, u"folders"_s, { u"folders"_s });
++
++		const auto hidePath = u"tray.autohide"_s;
++		const auto hide = table(tray, path, u"autohide"_s);
++		known(hide, hidePath, { u"enabled"_s, u"mode"_s, u"trigger_size"_s,
++			u"reveal_delay_ms"_s, u"hide_delay_ms"_s, u"animation"_s,
++			u"duration_ms"_s, u"curve"_s, u"keep_open_on_hover"_s,
++			u"keep_open_on_drawer"_s, u"reveal_on_navigation"_s });
++		for (const auto &key : { u"enabled"_s, u"keep_open_on_hover"_s,
++			u"keep_open_on_drawer"_s, u"reveal_on_navigation"_s }) {
++			boolean(hide, hidePath, key);
++		}
++		choice(hide, hidePath, u"mode"_s, { u"overlay"_s, u"reserve"_s });
++		choice(hide, hidePath, u"animation"_s, { u"slide"_s, u"slide_fade"_s, u"none"_s });
++		string(hide, hidePath, u"curve"_s);
++		integer(hide, hidePath, u"trigger_size"_s, 1, 100);
++		integer(hide, hidePath, u"reveal_delay_ms"_s, 0, 5000);
++		integer(hide, hidePath, u"hide_delay_ms"_s, 0, 10000);
++		integer(hide, hidePath, u"duration_ms"_s, 0, 5000);
 +
 +		const auto stylePath = u"tray.style"_s;
 +		auto style = table(tray, path, u"style"_s);
@@ -13021,24 +13058,138 @@ index 0000000000..b00764976c
 +			u"border_width"_s,
 +			u"radius"_s,
 +			u"spacing"_s,
++			u"padding"_s,
++			u"island_gap"_s,
++			u"inset"_s, u"item_padding"_s, u"item_alignment"_s,
++			u"stretch_items"_s, u"icon_size"_s, u"divider_width"_s,
++			u"indicator_width"_s, u"indicator_length"_s, u"spacer_size"_s,
 +			u"size"_s,
 +			u"item_radius"_s,
++			u"name_max_width"_s, u"name_font_size"_s, u"name_weight"_s, u"content_spacing"_s,
 +			u"badge_radius"_s,
 +			u"font"_s,
 +			u"font_size"_s,
 +			u"islands"_s,
 +		});
++		integer(style, stylePath, u"name_max_width"_s, 0, 1000);
++		integer(style, stylePath, u"name_font_size"_s, 0, 100);
++		integer(style, stylePath, u"name_weight"_s, 100, 900);
++		integer(style, stylePath, u"content_spacing"_s, 0, 64);
 +		boolean(style, stylePath, u"islands"_s);
++		boolean(style, stylePath, u"stretch_items"_s);
++		choice(style, stylePath, u"item_alignment"_s, { u"start"_s, u"center"_s, u"end"_s });
++		for (const auto &key : { u"inset"_s, u"item_padding"_s, u"icon_size"_s,
++			u"divider_width"_s, u"indicator_width"_s, u"indicator_length"_s,
++			u"spacer_size"_s }) {
++			integer(style, stylePath, key, 0, 400);
++		}
 +		style.insert(u"fill"_s, color(style, stylePath, u"fill"_s));
 +		style.insert(u"border"_s, color(style, stylePath, u"border"_s));
 +		integer(style, stylePath, u"border_width"_s, 0, 8);
 +		integer(style, stylePath, u"radius"_s, 0, 40);
 +		integer(style, stylePath, u"spacing"_s, 0, 32);
++		integer(style, stylePath, u"padding"_s, 0, 40);
++		integer(style, stylePath, u"island_gap"_s, 0, 64);
 +		integer(style, stylePath, u"size"_s, 16, 400);
 +		integer(style, stylePath, u"item_radius"_s, 0, 40);
 +		integer(style, stylePath, u"badge_radius"_s, 0, 40);
 +		font(style, stylePath);
 +		tray.insert(u"style"_s, style);
++
++		// Named blocks are optional. Unlike the legacy orders, each block may
++		// contain any subset of item categories.
++		const auto blocks = table(tray, path, u"blocks"_s);
++		const auto layout = table(tray, path, u"layout"_s);
++		known(layout, u"tray.layout"_s, { u"start"_s, u"center"_s, u"end"_s });
++		auto used = QSet<QString>();
++		for (const auto &zone : { u"start"_s, u"center"_s, u"end"_s }) {
++			const auto value = layout.value(zone);
++			const auto full = Join(u"tray.layout"_s, zone);
++			if (value.typeId() != QMetaType::QVariantList) {
++				_loader.fail(full, full + u": expected an array of block names"_s);
++			}
++			for (const auto &entry : value.toList()) {
++				const auto name = entry.toString();
++				if (entry.typeId() != QMetaType::QString || !blocks.contains(name)
++					|| used.contains(name)) {
++					_loader.fail(full, full + u": unknown or repeated block "_s + name);
++				}
++				used.insert(name);
++			}
++		}
++		static const auto blockName = QRegularExpression(u"^[A-Za-z0-9_-]{1,64}$"_s);
++		static const auto widgetName = QRegularExpression(u"^widget:[A-Za-z0-9_-]{1,64}$"_s);
++		const auto itemNames = QStringList{ u"pinned"_s, u"chats"_s, u"folders"_s,
++			u"spacer"_s, u"divider"_s, u"gap"_s, u"settings"_s, u"list"_s,
++			u"theme"_s, u"mode"_s, u"desks"_s };
++		const auto blockKeys = QStringList{ u"items"_s, u"orientation"_s, u"rows"_s,
++			u"columns"_s, u"padding"_s, u"spacing"_s, u"margin"_s, u"radius"_s,
++			u"fill"_s, u"border"_s, u"border_width"_s, u"width"_s, u"height"_s,
++			u"min_width"_s, u"max_width"_s, u"min_height"_s, u"max_height"_s,
++			u"align"_s, u"stretch"_s, u"scroll"_s, u"background"_s, u"title"_s,
++			u"avatar_size"_s, u"icon_size"_s, u"font_size"_s, u"name_font_size"_s,
++			u"item_padding"_s, u"item_radius"_s, u"item_alignment"_s,
++			u"stretch_items"_s, u"font"_s, u"name_max_width"_s, u"name_weight"_s,
++			u"content_spacing"_s, u"badge_radius"_s, u"divider_width"_s,
++			u"indicator_width"_s, u"indicator_length"_s, u"spacer_size"_s };
++		auto normalizedBlocks = blocks;
++		for (auto it = blocks.cbegin(); it != blocks.cend(); ++it) {
++			const auto full = Join(u"tray.blocks"_s, it.key());
++			if (!blockName.match(it.key()).hasMatch() || !IsMap(it.value())) {
++				_loader.fail(full, full + u": expected a named block table"_s);
++			}
++			auto block = it.value().toMap();
++			for (auto b = block.cbegin(); b != block.cend(); ++b) {
++				if (!blockKeys.contains(b.key())) {
++					_loader.fail(Join(full, b.key()), u"unknown key "_s + Join(full, b.key()));
++				}
++			}
++			const auto items = block.value(u"items"_s);
++			if (items.typeId() != QMetaType::QVariantList) {
++				_loader.fail(full + u".items"_s, full + u".items: expected an array"_s);
++			}
++			for (const auto &item : items.toList()) {
++				if (item.typeId() != QMetaType::QString || (!itemNames.contains(item.toString())
++					&& !widgetName.match(item.toString()).hasMatch())) {
++					_loader.fail(full + u".items"_s, full + u".items: unknown item"_s);
++				}
++			}
++			for (const auto &key : { u"padding"_s, u"spacing"_s, u"margin"_s,
++				u"radius"_s, u"border_width"_s, u"width"_s, u"height"_s,
++				u"min_width"_s, u"max_width"_s, u"min_height"_s, u"max_height"_s,
++				u"avatar_size"_s, u"icon_size"_s, u"font_size"_s, u"name_font_size"_s,
++				u"item_padding"_s, u"item_radius"_s, u"name_max_width"_s, u"name_weight"_s,
++				u"content_spacing"_s, u"badge_radius"_s, u"divider_width"_s,
++				u"indicator_width"_s, u"indicator_length"_s, u"spacer_size"_s }) {
++				if (block.contains(key)) integer(block, full, key, 0, 10000);
++			}
++			for (const auto &key : { u"rows"_s, u"columns"_s }) {
++				if (block.contains(key)) integer(block, full, key, 1, 100);
++			}
++			for (const auto &key : { u"stretch"_s, u"scroll"_s, u"background"_s, u"stretch_items"_s }) {
++				if (block.contains(key)) boolean(block, full, key);
++			}
++			for (const auto &key : { u"title"_s, u"font"_s }) {
++				if (block.contains(key)) string(block, full, key);
++			}
++			if (block.contains(u"orientation"_s)) choice(block, full, u"orientation"_s,
++				{ u"row"_s, u"column"_s, u"grid"_s });
++			for (const auto &key : { u"align"_s, u"item_alignment"_s }) {
++				if (block.contains(key)) choice(block, full, key, { u"start"_s, u"center"_s, u"end"_s });
++			}
++			for (const auto &axis : { u"width"_s, u"height"_s }) {
++				const auto min = u"min_"_s + axis, max = u"max_"_s + axis;
++				if (block.contains(min) && block.contains(max)
++					&& block.value(min).toLongLong() > block.value(max).toLongLong()) {
++					_loader.fail(full, full + u": minimum exceeds maximum"_s);
++				}
++			}
++			for (const auto &key : { u"fill"_s, u"border"_s }) {
++				if (block.contains(key)) block.insert(key, color(block, full, key));
++			}
++			normalizedBlocks.insert(it.key(), block);
++		}
++		tray.insert(u"blocks"_s, normalizedBlocks);
 +
 +		component(tray.value(u"tab"_s), u"tray.tab"_s, 0);
 +		_root.insert(path, tray);
@@ -13052,6 +13203,7 @@ index 0000000000..b00764976c
 +		const auto value = tray.value(key);
 +		const auto list = value.toList();
 +		auto allowed = required;
++		if (key == u"chats"_s) allowed.push_back(u"folders"_s);
 +		allowed.append({
 +			u"spacer"_s,
 +			u"divider"_s,
@@ -13210,6 +13362,14 @@ index 0000000000..b00764976c
 +			}
 +			return curves.value(name);
 +		};
++
++		// Resolve autohide with the same built-in and custom curve registry.
++		auto tray = _root.value(u"tray"_s).toMap();
++		auto hide = tray.value(u"autohide"_s).toMap();
++		hide.insert(u"bezier"_s, bezier(u"tray.autohide.curve"_s,
++			string(hide, u"tray.autohide"_s, u"curve"_s)));
++		tray.insert(u"autohide"_s, hide);
++		_root.insert(u"tray"_s, tray);
 +
 +		const auto duration = integer(animation, path, u"duration_ms"_s, 0, 5000);
 +		const auto curve = string(animation, path, u"curve"_s);
@@ -13756,6 +13916,7 @@ index 0000000000..b00764976c
 +	static const auto plain = QStringList{
 +		u"close"_s,
 +		u"tray_mode"_s,
++		u"tray_toggle"_s,
 +		u"tray_next"_s,
 +		u"tray_prev"_s,
 +		u"settings"_s,
@@ -13861,10 +14022,10 @@ index 0000000000..b00764976c
 +} // namespace Tilegram
 diff --git a/Telegram/SourceFiles/tilegram/config.h b/Telegram/SourceFiles/tilegram/config.h
 new file mode 100644
-index 0000000000..15c3b3ed0e
+index 0000000000..da319f4f49
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/config.h
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,72 @@
 +#pragma once
 +
 +#include <QtCore/QString>
@@ -13886,6 +14047,11 @@ index 0000000000..15c3b3ed0e
 +	// As written in the config, with $variables substituted: "ALT, q".
 +	QString text;
 +};
++
++// The catch zone's number keys, $mod+1…0: the tray's keyboard slots.
++constexpr auto kSlots = 10;
++// How many chat or folder items the tray may show at once.
++constexpr auto kVisibleChatsMax = 64;
 +
 +struct Config {
 +	QVariantMap values;
@@ -17368,10 +17534,10 @@ index 0000000000..ff2cdd2a6f
 +} // namespace Tilegram
 diff --git a/Telegram/SourceFiles/tilegram/settings_section.cpp b/Telegram/SourceFiles/tilegram/settings_section.cpp
 new file mode 100644
-index 0000000000..ebddbc940f
+index 0000000..2670811
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/settings_section.cpp
-@@ -0,0 +1,1049 @@
+@@ -0,0 +1,1062 @@
 +#include "tilegram/settings_section.h"
 +
 +#include "tilegram/config.h"
@@ -18125,11 +18291,15 @@ index 0000000000..ebddbc940f
 +	}
 +	auto candidates = QStringList{
 +		u"divider"_q,
++		u"gap"_q,
++		u"list"_q,
++		u"theme"_q,
 +		u"spacer"_q,
 +		u"desks"_q,
 +		u"settings"_q,
 +		u"mode"_q,
 +	};
++	if (key == u"tray.chats"_q) candidates.push_front(u"folders"_q);
 +	for (const auto &name : shell->widgetNames()) {
 +		candidates.push_back(u"widget:"_q + name);
 +	}
@@ -18145,6 +18315,9 @@ index 0000000000..ebddbc940f
 +			{ u"chats"_q, u"Chats"_q },
 +			{ u"folders"_q, u"Folders"_q },
 +			{ u"divider"_q, u"Divider"_q },
++			{ u"gap"_q, u"Island gap"_q },
++			{ u"list"_q, u"Chat list button"_q },
++			{ u"theme"_q, u"Theme menu button"_q },
 +			{ u"spacer"_q, u"Spacer"_q },
 +			{ u"desks"_q, u"Desk numbers (unfinished)"_q },
 +			{ u"settings"_q, u"Settings button"_q },
@@ -18295,6 +18468,12 @@ index 0000000000..ebddbc940f
 +		{ u"right"_q, u"Right"_q },
 +	});
 +	builder.toggle(u"Compact"_q, u"tray.compact"_q);
++	builder.choice(u"Chats in the tray"_q, u"tray.visible_chats"_q, Numbers({ 10, 12, 16, 20, 24 }));
++	builder.choice(u"Items align"_q, u"tray.align"_q, {
++		{ u"start"_q, u"Start"_q },
++		{ u"center"_q, u"Center"_q },
++		{ u"end"_q, u"End"_q },
++	});
 +	builder.choice(u"Widget drawers open"_q, u"drawer.open"_q, {
 +		{ u"hover"_q, u"On hover"_q },
 +		{ u"click"_q, u"On click"_q },
@@ -18451,10 +18630,10 @@ index 0000000000..36b005a6ce
 +} // namespace Settings
 diff --git a/Telegram/SourceFiles/tilegram/shell.cpp b/Telegram/SourceFiles/tilegram/shell.cpp
 new file mode 100644
-index 0000000000..6643223818
+index 0000000..54c8d40
 --- /dev/null
 +++ b/Telegram/SourceFiles/tilegram/shell.cpp
-@@ -0,0 +1,2410 @@
+@@ -0,0 +1,2532 @@
 +#include "tilegram/shell.h"
 +#include "tilegram/theme_transition.h"
 +
@@ -18509,8 +18688,6 @@ index 0000000000..6643223818
 +
 +using namespace Qt::Literals::StringLiterals;
 +
-+constexpr auto kSlots = 10;
-+
 +class Rows final : public QAbstractListModel {
 +public:
 +	int rowCount(const QModelIndex &parent = {}) const override {
@@ -18543,6 +18720,69 @@ index 0000000000..6643223818
 +			endInsertRows();
 +		}
 +		return true;
++	}
++	// Keep non-chat cells alive when the current folder changes. Each static
++	// cell anchors the dynamic chat/folder ranges on either side of it.
++	void replaceTray(const QVariantList &next) {
++		if (rows == next) return;
++		const auto identity = [](const QVariant &entry) {
++			const auto map = entry.toMap();
++			const auto kind = map.value(u"kind"_s).toString();
++			const auto item = map.value(u"item"_s).toMap();
++			return kind + u"\n"_s + item.value(kind == u"widget"_s
++				? u"name"_s : u"id"_s).toString();
++		};
++		const auto anchors = [](const QVariantList &list) {
++			auto result = QList<int>();
++			for (auto i = 0; i != list.size(); ++i) {
++				const auto kind = list[i].toMap().value(u"kind"_s).toString();
++				if (kind != u"chat" && kind != u"folder") result.push_back(i);
++			}
++			return result;
++		};
++		const auto before = anchors(rows), after = anchors(next);
++		if (before.size() != after.size()) { replace(next); return; }
++		for (auto i = 0; i != before.size(); ++i) {
++			if (identity(rows[before[i]]) != identity(next[after[i]])) {
++				replace(next);
++				return;
++			}
++		}
++		for (auto segment = int(before.size()); segment >= 0; --segment) {
++			const auto oldStart = segment ? before[segment - 1] + 1 : 0;
++			const auto newStart = segment ? after[segment - 1] + 1 : 0;
++			const auto oldEnd = segment < before.size() ? before[segment] : int(rows.size());
++			const auto newEnd = segment < after.size() ? after[segment] : int(next.size());
++			auto prefix = 0;
++			while (oldStart + prefix < oldEnd && newStart + prefix < newEnd
++				&& identity(rows[oldStart + prefix]) == identity(next[newStart + prefix])) {
++				set(oldStart + prefix, next[newStart + prefix]);
++				++prefix;
++			}
++			auto suffix = 0;
++			while (oldEnd - suffix > oldStart + prefix && newEnd - suffix > newStart + prefix
++				&& identity(rows[oldEnd - suffix - 1]) == identity(next[newEnd - suffix - 1])) {
++				++suffix;
++			}
++			const auto remove = oldEnd - oldStart - prefix - suffix;
++			const auto insert = newEnd - newStart - prefix - suffix;
++			const auto at = oldStart + prefix;
++			if (remove) {
++				beginRemoveRows({}, at, at + remove - 1);
++				rows.remove(at, remove);
++				endRemoveRows();
++			}
++			if (insert) {
++				beginInsertRows({}, at, at + insert - 1);
++				rows.insert(at, insert, QVariant());
++				std::copy_n(next.cbegin() + newStart + prefix, insert, rows.begin() + at);
++				endInsertRows();
++			}
++			for (auto i = 0; i != suffix; ++i) {
++				set(at + insert + i, next[newEnd - suffix + i]);
++			}
++			if (segment) set(before[segment - 1], next[after[segment - 1]]);
++		}
 +	}
 +	bool set(int i, const QVariant &value) {
 +		if (i < 0 || i >= rows.size() || rows.at(i) == value) {
@@ -18594,6 +18834,23 @@ index 0000000000..6643223818
 +	QVariantList folderList() const { return folders; }
 +	QAbstractItemModel *chatModel() { return &chats; }
 +	QAbstractItemModel *trayModel() { return &tray; }
++	Q_INVOKABLE QAbstractItemModel *trayBlockModel(const QString &name) {
++		auto &result = blockModels[name];
++		if (!result) {
++			result = new Rows;
++			result->setParent(this);
++		}
++		return result;
++	}
++	Q_INVOKABLE int trayBlockSelectedIndex(const QString &name) {
++		const auto model = static_cast<Rows*>(trayBlockModel(name));
++		for (auto i = 0; i != model->rows.size(); ++i) {
++			if (model->rows[i].toMap().value(u"item"_s).toMap().value(u"selected"_s).toBool()) {
++				return i;
++			}
++		}
++		return -1;
++	}
 +	bool isFolderMode() const { return folderMode; }
 +	int selectionIndex() const { return selection; }
 +	int firstSlotIndex() const { return firstSlot; }
@@ -18624,6 +18881,9 @@ index 0000000000..6643223818
 +
 +	Q_INVOKABLE void dispatch(const QString &command) {
 +		shell->dispatch(command);
++	}
++	Q_INVOKABLE void saveTrayWidth(int width) {
++		shell->setSetting(u"tray.style.size"_s, std::clamp(width, 80, 400));
 +	}
 +	Q_INVOKABLE void openChat(const QString &id) {
 +		dispatch(u"open "_s + id);
@@ -18698,9 +18958,14 @@ index 0000000000..6643223818
 +		}
 +	}
 +
++	// Keyboard slots remain a separate ten-item window over the list.
 +	int slotOf(int index) const {
 +		const auto slot = index - firstSlot;
 +		return (slot >= 0 && slot < kSlots) ? (slot + 1) % kSlots : -1;
++	}
++	int visibleChats() const {
++		return std::max(1, config.value(u"tray"_s).toMap().value(
++			u"visible_chats"_s, kSlots).toInt());
 +	}
 +	QVariantMap chatRow(int index) const {
 +		auto row = baseChats.value(index).toMap();
@@ -18727,11 +18992,7 @@ index 0000000000..6643223818
 +		Q_EMIT foldersChanged();
 +		return true;
 +	}
-+	void updateTray() {
-+		const auto key = folderMode ? u"folders"_s : u"chats"_s;
-+		const auto order = config.value(u"tray"_s).toMap().value(
-+			key).toStringList();
-+		const auto &source = folderMode ? folders : chats.rows;
++	QVariantList trayItems(const QStringList &order, bool independent) const {
 +		auto next = QVariantList();
 +		for (const auto &kind : order) {
 +			if (kind.startsWith(u"widget:"_s)) {
@@ -18746,25 +19007,47 @@ index 0000000000..6643223818
 +				next.push_back(QVariantMap{ { u"kind"_s, kind } });
 +				continue;
 +			}
-+			const auto end = std::min(int(source.size()), firstSlot + kSlots);
-+			for (auto i = firstSlot; i < end; ++i) {
-+				const auto row = source.at(i).toMap();
++			const auto isFolder = (kind == u"folders"_s);
++			const auto &source = isFolder ? folders : chats.rows;
++			// The extra folder list is independent of the chat window.
++			const auto begin = independent || (isFolder && !folderMode) ? 0 : firstVisible;
++			const auto end = independent || (isFolder && !folderMode) ? int(source.size()) : std::min(
++				int(source.size()),
++				begin + std::min(visibleChats(), int(source.size()) - begin));
++			for (auto i = begin; i < end; ++i) {
++				auto row = source.at(i).toMap();
 +				const auto pinned = row.value(u"pinned"_s).toBool();
-+				if (!folderMode && pinned != (kind == u"pinned")) {
++				if (!isFolder && pinned != (kind == u"pinned")) {
 +					continue;
 +				}
++				// The place of the chat in the shown window: the arrows
++				// in the tray mark its ends.
++				row.insert(u"window_index"_s, i - begin);
++				row.insert(u"has_before"_s, i == begin && begin > 0);
++				row.insert(u"has_after"_s, i == end - 1 && end < source.size());
 +				next.push_back(QVariantMap{
-+					{ u"kind"_s, folderMode ? u"folder"_s : u"chat"_s },
++					{ u"kind"_s, isFolder ? u"folder"_s : u"chat"_s },
 +					{ u"item"_s, row },
 +				});
 +			}
 +		}
-+		tray.replace(std::move(next));
++		return next;
++	}
++	void updateTray() {
++		const auto trayConfig = config.value(u"tray"_s).toMap();
++		const auto key = folderMode ? u"folders"_s : u"chats"_s;
++		tray.replace(trayItems(trayConfig.value(key).toStringList(), false));
++		const auto blocks = trayConfig.value(u"blocks"_s).toMap();
++		for (auto i = blocks.cbegin(); i != blocks.cend(); ++i) {
++			auto model = static_cast<Rows*>(trayBlockModel(i.key()));
++			model->replaceTray(trayItems(i.value().toMap().value(u"items"_s).toStringList(), true));
++		}
 +	}
 +
 +	Shell *shell = nullptr;
 +	Rows chats;
 +	Rows tray;
++	QHash<QString, Rows*> blockModels;
 +	QVariantList baseChats;
 +	QVariantList baseFolders;
 +	QVariantList folders;
@@ -18773,6 +19056,7 @@ index 0000000000..6643223818
 +	// Whether the selection ring shows: after $mod+comma/period, for a while.
 +	bool selecting = false;
 +	int firstSlot = 0;
++	int firstVisible = 0;
 +	QVariantMap config;
 +	QVariantList binds;
 +	QVariantList tiles;
@@ -18827,6 +19111,7 @@ index 0000000000..6643223818
 +	void toast(const QVariantMap &toast);
 +	// Open or close a widget drawer: the drawer <name> command.
 +	void drawerRequested(const QString &name);
++	void trayAction(const QString &name);
 +	void toastsDismissed(const QString &chat);
 +	void shellCommand(const QString &name, const QStringList &args);
 +
@@ -19776,7 +20061,9 @@ index 0000000000..6643223818
 +			continue;
 +		}
 +		changed = true;
-+		if (!model.folderMode && model.slotOf(index) >= 0) {
++		if (!model.config.value(u"tray"_s).toMap().value(u"blocks"_s).toMap().isEmpty()
++			|| (!model.folderMode && index >= model.firstVisible
++				&& index - model.firstVisible < model.visibleChats())) {
 +			tray = true;
 +		}
 +	}
@@ -19792,7 +20079,7 @@ index 0000000000..6643223818
 +	auto &model = _state->model;
 +	model.baseFolders = std::move(folders);
 +	applyTray(model.folderMode, model.selection, model.firstSlot);
-+	if (model.refreshFolders() && model.folderMode) {
++	if (model.refreshFolders()) {
 +		model.updateTray();
 +	}
 +}
@@ -20005,14 +20292,19 @@ index 0000000000..6643223818
 +		? model.baseFolders.size()
 +		: model.baseChats.size());
 +	selection = std::clamp(selection, 0, std::max(0, count - 1));
-+	firstSlot = std::clamp(
-+		firstSlot,
-+		std::max(0, selection - kSlots + 1),
-+		selection);
 +	const auto modeChanged = (model.folderMode != folderMode);
-+	if (!modeChanged
-+		&& model.selection == selection
-+		&& model.firstSlot == firstSlot) {
++	firstSlot = std::clamp(firstSlot,
++		std::max(0, selection - kSlots + 1), selection);
++	const auto visible = std::min(count, model.visibleChats());
++	const auto oldVisible = model.firstVisible;
++	if (modeChanged) model.firstVisible = 0;
++	model.firstVisible = std::clamp(model.firstVisible, 0, std::max(0, count - visible));
++	if (visible > 0) {
++		model.firstVisible = std::clamp(model.firstVisible,
++			std::max(0, selection - visible + 1), selection);
++	}
++	if (!modeChanged && model.selection == selection
++		&& model.firstSlot == firstSlot && oldVisible == model.firstVisible) {
 +		return;
 +	}
 +	auto touched = std::vector<int>{ model.selection, selection };
@@ -20082,7 +20374,13 @@ index 0000000000..6643223818
 +	auto &model = _state->model;
 +	const auto &name = parts.front();
 +	const auto args = parts.mid(1);
-+	if (name == u"tray_mode") {
++	if (name == u"tray_toggle" || name == u"tray_mode" || name == u"tray_next"
++		|| name == u"tray_prev" || name == u"tray_scroll" || name == u"tray_slot") {
++		Q_EMIT model.trayAction(name);
++	}
++	if (name == u"tray_toggle") {
++		return;
++	} else if (name == u"tray_mode") {
 +		applyTray(!model.folderMode, 0, 0);
 +	} else if (name == u"tray_next" || name == u"tray_prev") {
 +		const auto step = (name == u"tray_next") ? 1 : -1;
@@ -20105,6 +20403,8 @@ index 0000000000..6643223818
 +			model.selection,
 +			first,
 +			first + kSlots - 1);
++		model.firstVisible = std::clamp(model.firstVisible + (first - model.firstSlot),
++			0, std::max(0, count - model.visibleChats()));
 +		applyTray(model.folderMode, selection, first);
 +	} else if (name == u"tray_slot") {
 +		activate(
@@ -20288,6 +20588,7 @@ index 0000000000..6643223818
 +				break;
 +			}
 +		}
++		applyTray(model.folderMode, model.selection, model.firstSlot);
 +		model.updateTray();
 +		Q_EMIT model.configChanged();
 +	}

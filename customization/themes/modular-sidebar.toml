@@ -1,0 +1,57 @@
+# A modular sidebar with folders, chat lists, status and fixed controls.
+[tray]
+edge = "left"
+sidebar = true
+resizable = true
+compact = false
+
+[tray.style]
+size = 240
+padding = 5
+spacing = 4
+islands = true
+name_max_width = 0
+content_spacing = 8
+
+[tray.tab]
+layout = "row"
+children = [
+    { layout = "overlay", children = ["avatar", { item = "slot", when = "hint" }] },
+    "name",
+    { item = "badge", when = "unread" },
+]
+
+[tray.layout]
+start = ["folders", "pinned"]
+center = ["chats"]
+end = ["status", "controls"]
+
+[tray.blocks.folders]
+items = ["folders"]
+orientation = "row"
+scroll = true
+padding = 5
+
+[tray.blocks.pinned]
+items = ["pinned"]
+orientation = "column"
+title = "Pinned"
+scroll = true
+max_height = 150
+
+[tray.blocks.chats]
+items = ["chats"]
+orientation = "column"
+stretch = true
+scroll = true
+min_height = 0
+
+[tray.blocks.status]
+items = ["widget:clock", "widget:system"]
+orientation = "row"
+background = false
+
+[tray.blocks.controls]
+items = ["list", "theme", "settings", "mode"]
+orientation = "row"
+align = "center"

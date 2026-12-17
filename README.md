@@ -87,6 +87,8 @@ By default the tray sits at the top and opens in Chats mode. Chats are a row of 
 
 In both modes the tray highlights a group of at most ten items. Inside the group the numbers `1`–`9` and `0` for the tenth item are visible. The digits refer to the current group. `Alt+,` and `Alt+.` move the selection through the list (its ring shows while you move it and hides a few seconds later), and when it leaves the group the catch zone shifts, giving access to the next folders or chats. This way lists longer than ten items stay usable.
 
+The tray can show more chats than the ten keys cover: `tray.visible_chats` sets the size of the visible window. The ten keyboard slots use a separate catch zone; the mouse wheel or `tray_scroll` moves it along the list, and the selection scrolls into view. If the items don't fit the tray at all, it scrolls inside itself instead of running over the window.
+
 In Chats mode pinned avatars share the numbering with the regular ones. The traversal order matches the order on screen. `F1` shows the binds in a help menu over the window.
 
 ### Keyboard
@@ -173,6 +175,111 @@ All keys with explanations are collected in [`defaults.toml`](customization/defa
 The chat list (`F2`) and Telegram's settings open as a floating card over the window. `[panel]` shapes it: `width` and `height` (0 — as Telegram sets it, the whole height), `position` (`left`, `center`, `right`), `margin` from the window edges, `shape` (`round`, or `note` with the `cut_corner` cut off), `radius`, `border` and `border_width`, `animation` (`slide`, `grow`, `fade`, `none`) with `duration_ms`, and how much the window behind it is dimmed and blurred (`dim`, `blur`).
 
 Fonts: `[general]` `font` and `font_size` set the shell's family and base size. The built-in tray (`[tray.style]`) and toasts (`[notifications]`) take them unless they have their own `font` and `font_size`; smaller and larger text in them scales from the base size. Corners: `[tray.style]` `radius` (the tray), `item_radius` (hover and selection under items), `badge_radius` (unread counts and slot digits, half the height or more makes a pill); `[notifications]` `radius` and `button_radius`. So a theme changes the look of the built-in tray and toasts without rewriting them.
+
+The tray's layout is in `[tray]`: `edge`, `compact` (the tray is as long as its contents), `visible_chats`, `lanes` (rows or columns) and `align` — where the tray and its items sit along the edge, `start`, `center` or `end`. In `[tray.style]` `size` is the thickness, which grows when the items need more room across, `padding` the space between the tray's edge and its first and last item, independent of the radius, `spacing` the space between items and `island_gap` the space between islands. `inset`, `item_padding`, `item_alignment`, `stretch_items`, `icon_size`, `divider_width`, `indicator_width`, `indicator_length` and `spacer_size` control cell geometry.
+
+The built-in shell can hide the tray until the pointer reaches its window edge:
+set `[tray.autohide] enabled = true`. `mode = "overlay"` leaves the entire
+workspace available; `"reserve"` keeps the tray's space. `trigger_size`,
+`reveal_delay_ms`, `hide_delay_ms`, `animation` (`slide`, `slide_fade` or
+`none`) and `duration_ms` tune the interaction. `slide_fade` combines motion
+with opacity. `curve` names a built-in curve or one from `[animation.curves]`;
+it defaults to `out_cubic`. Re-entering while the tray is hiding reverses the
+animation from its current position. `keep_open_on_hover`,
+`keep_open_on_drawer` and `reveal_on_navigation` control when it stays open.
+The `tray_toggle` command toggles it manually and can be bound in `[binds]`.
+These settings reload with the rest of the config. Custom shells keep their own
+layout and can implement their own handling of the `trayAction` signal.
+
+The `[tray]` arrays `chats` and `folders` control the items and their order
+in each mode. In Tilegram settings, **Tray → Items in chats mode** and
+**Items in folders mode** let you show or hide buttons and widgets. To keep
+folder selection visible beside chats, enable **Folders** in the chats-mode
+list or add it to the array, for example:
+
+```toml
+[tray]
+chats = ["folders", "gap", "pinned", "divider", "chats", "gap", "list", "theme", "settings", "mode"]
+```
+
+All folders appear in this extra list; scrolling and keyboard slots still
+operate on chats in chats mode. Folder buttons select the corresponding folder.
+Existing configurations retain their original layout.
+
+For a full-width chat sidebar, select the `wide-sidebar` theme in the theme
+menu or include its TOML file from your config using an absolute path or a path
+relative to that config file. It uses the same
+`[tray.tab]` tree as other trays, with an avatar, a flexible name and an unread
+badge. Set `[tray] sidebar = true` on the left or right edge to use full-width
+rows, and `[tray.style] size` for the sidebar width. Enable `[tray] resizable`
+to drag its inner edge; the chosen width is saved in `settings.toml`. The
+`name_max_width` (0 means no limit), `name_font_size` (0 inherits),
+`name_weight` (100–900) and `content_spacing` keys in `[tray.style]` control
+the name and row. Names elide when space runs out. The sidebar works with
+islands, widgets, folders and the existing auto-hide modes; with `overlay`,
+resizing leaves the workspace geometry unchanged. Avatar-only themes keep
+their existing `[tray.tab]` and layout.
+
+#### Modular tray blocks
+
+The `modular-sidebar` theme demonstrates a horizontal folder selector, pinned
+chats, a scrollable chat list, status widgets and a horizontal row of controls.
+Select it from the theme menu or include `themes/modular-sidebar.toml`. A
+non-empty `[tray.layout]` enables blocks; empty lists retain the existing
+`tray.chats` and `tray.folders` layouts. Folder buttons select a folder without
+switching the tray to folders mode.
+
+```toml
+[tray.layout]
+start = ["folders", "pinned"]
+center = ["chats"]
+end = ["controls"]
+
+[tray.blocks.folders]
+items = ["folders"]
+orientation = "row"
+scroll = true
+
+[tray.blocks.pinned]
+items = ["pinned"]
+orientation = "column"
+title = "Pinned"
+
+[tray.blocks.chats]
+items = ["chats"]
+orientation = "column"
+stretch = true
+scroll = true
+
+[tray.blocks.controls]
+items = ["list", "theme", "settings", "mode"]
+orientation = "row"
+align = "center"
+```
+
+Each named block can contain `pinned`, `chats`, `folders`, `spacer`,
+`divider`, `gap`, `list`, `theme`, `settings`, `mode`, `desks`, and
+`widget:<name>`, in any order. The three layout arrays order blocks along
+the tray edge; each name may occur once. `row`, `column` and `grid` set the
+internal direction independently of the edge; `rows` or `columns` set the
+grid dimensions. Blocks inherit `[tray.style]`, and can override `padding`,
+`spacing`, `radius`, `fill`, `border`, `border_width`, `item_padding`,
+`item_radius`, `item_alignment`, `stretch_items`, `icon_size`, `font`,
+`font_size`, `name_font_size`, `name_max_width`, `name_weight`,
+`content_spacing`, `badge_radius`, `divider_width`, `indicator_width`,
+`indicator_length` and `spacer_size`. `avatar_size` controls avatars in the
+block. `margin` separates blocks, `background = false` hides its background,
+and `title` adds a heading. `width`, `height`, `min_width`, `max_width`,
+`min_height` and `max_height` control its geometry. `align` is `start`,
+`center` or `end` within the block.
+
+Use `stretch = true` on the block that should occupy spare space and
+`scroll = true` to scroll its overflow. A scrollable column has a preferred
+height of at most 400 pixels unless `max_height` is set; `stretch` lets it
+fill the available space. The keyboard catch zone remains a
+separate ten-item window; modular chat blocks show the full current folder.
+At the edge of a scrollable block, the wheel continues to move the catch zone.
+Block order is configured in TOML; drag reordering is not currently supported.
 
 A color can be taken from the current Telegram theme: `"tg:windowBg"`, with opacity `"tg:windowBg@0.8"`. Names come from Telegram's palette, for example `windowFg`, `windowSubTextFg`, `windowActiveTextFg`, `activeButtonBg`, `dialogsUnreadBg`. When the Telegram theme changes, the config is reread by itself. `chat.wallpaper = true` (the default) draws Telegram's chat wallpaper and theme in every panel, each with its own chat's theme; `false` fills with `chat.background`. An empty desk without chats is always transparent: the shell and `palette.canvas` show beneath it. A string is a path to your own picture (`"~/Pictures/wall.jpg"`, a relative path is relative to the file it's written in): it's stretched and cropped over the whole chat area, one for all panels, and `wallpaper_opacity` applies to it the same way.
 
@@ -374,7 +481,7 @@ Ready examples of your own widgets are in [`customization/examples/widgets/`](cu
 
 For your own widgets `Tilegram.Ui` has `Compositor` (fwm and Hyprland workspaces: `current`, `occupied`, `urgent`, `focused`, `view(i)`) and `Weather` (the same data as the weather widget), and `tilegram.env(name)` reads an environment variable.
 
-Three keys are shared by all widgets. `source` takes the widget from another file, so one widget opens under several names with their own settings. `width` and `height` set the size in a tray drawer and on the background, otherwise it comes from the root's `implicitWidth` and `implicitHeight`. If the root has a `filled` property, it's set to `false` in drawers and on the background, and the widget is drawn without its own card.
+A few keys are shared by all widgets. `source` takes the widget from another file, so one widget opens under several names with their own settings. `width` and `height` set the size in a tray drawer and on the background, otherwise it comes from the root's `implicitWidth` and `implicitHeight`. If the root has a `filled` property, it's set to `false` in drawers and on the background, and the widget is drawn without its own card. A widget in the tray gets `vertical` when the tray is on the left or right edge, so its bar look can stack its items; the built-in ones do, and the tray widens to fit its content instead of clipping it.
 
 ```toml
 [widgets.work]
